@@ -1,4 +1,4 @@
-# TransputerBox for Dummies
+# TransputerBox for Curious People
 
 Eleven programs and a library for a box full of transputers. This page explains what is in
 here and how it works. You do not have to know what a transputer is. By the end you will.
