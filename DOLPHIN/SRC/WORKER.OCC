@@ -1,0 +1,92 @@
+-- WORKER.OCC - runs in all transputers but the root, how many there are ever
+--
+-- The loader of TBLIB fills in the parameters, see TBLOAD.INC
+
+#INCLUDE "protocol.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF ORDERS from.parent, CHAN OF REPORTS to.parent,
+             [4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  #INCLUDE "level.inc"
+  #INCLUDE "noise.inc"
+  #INCLUDE "sine.inc"
+  #INCLUDE "paint.inc"
+  #INCLUDE "pose.inc"
+
+  VAL workers IS found - 1 :
+  CHAN OF REPORTS done :
+  [4]BOOL child :
+  SEQ
+    --{{{  who are the children?
+    SEQ i = 0 FOR 4
+      child[i] := FALSE
+    SEQ i = 1 FOR workers
+      IF
+        net[i][n.parent] = id
+          child[net[i][n.link]] := TRUE
+        TRUE
+          SKIP
+    --}}}
+    PRI PAR
+      --{{{  reports go up
+      [world.x]BYTE line :
+      [pose.bytes]BYTE pose :
+      INT y, number :
+      WHILE TRUE
+        ALT
+          ALT i = 0 FOR 4
+            child[i] & from.child[i] ? CASE
+              r.line; y; line
+                to.parent ! r.line; y; line
+              r.pose; number; pose
+                to.parent ! r.pose; number; pose
+          done ? CASE
+            r.line; y; line
+              to.parent ! r.line; y; line
+            r.pose; number; pose
+              to.parent ! r.pose; number; pose
+      --}}}
+      --{{{  paint: every worker has its lines of each level, and once its poses
+      [world.x]BYTE line :
+      [pose.bytes]BYTE pose :
+      INT number :
+      BOOL first :
+      SEQ
+        start.noise ()
+        first := TRUE
+        WHILE TRUE
+          SEQ
+            from.parent ? lev
+            SEQ i = 0 FOR 4
+              IF
+                child[i]
+                  to.child[i] ! lev
+                TRUE
+                  SKIP
+            IF
+              lev = home
+                lev := bay                   -- the same place, other colours
+              TRUE
+                SKIP
+            start.paint ()
+            number := id - 1
+            WHILE number < world.y
+              SEQ
+                IF
+                  lev = cave
+                    paint.cave (number, line)
+                  TRUE
+                    paint.line (number, line)
+                done ! r.line; number; line
+                number := number + workers
+            number := id - 1
+            WHILE first AND (number < poses)
+              SEQ
+                paint.pose (number, pose)
+                done ! r.pose; number; pose
+                number := number + workers
+            first := FALSE
+      --}}}
+:

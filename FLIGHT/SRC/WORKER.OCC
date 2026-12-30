@@ -1,0 +1,97 @@
+-- WORKER.OCC - runs in all transputers but the root, how many there are ever
+--
+-- The loader of TBLIB fills in the parameters, see TBLOAD.INC
+
+#INCLUDE "graphics.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF DOWN from.parent, CHAN OF UP to.parent,
+             [4]CHAN OF UP from.child, [4]CHAN OF DOWN to.child,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  #INCLUDE "tbtiles.inc"
+  #INCLUDE "maths.inc"
+  #INCLUDE "world.inc"
+  #INCLUDE "database.inc"
+  #INCLUDE "geometry.inc"
+  #INCLUDE "polyfill.inc"
+  #INCLUDE "scanfill.inc"
+
+  CHAN OF DOWN to.geometry, to.scanfill :
+  CHAN OF UP from.geometry, from.scanfill :
+  [4]BOOL child :
+  SEQ
+    --{{{  who are the children?
+    SEQ i = 0 FOR 4
+      child[i] := FALSE
+    SEQ i = 1 FOR found - 1
+      IF
+        net[i][n.parent] = id
+          child[net[i][n.link]] := TRUE
+        TRUE
+          SKIP
+    --}}}
+    PRI PAR
+      PAR
+        --{{{  orders go down the tree
+        [cam.size]REAL32 camera :
+        [blockSize]INT block :
+        INT size :
+        WHILE TRUE
+          from.parent ? CASE
+            d.frame; camera
+              PAR
+                PAR i = 0 FOR 4
+                  IF
+                    child[i]
+                      to.child[i] ! d.frame; camera
+                    TRUE
+                      SKIP
+                to.scanfill ! d.frame; camera
+            d.polys; size::block
+              PAR
+                PAR i = 0 FOR 4
+                  IF
+                    child[i]
+                      to.child[i] ! d.polys; size::block
+                    TRUE
+                      SKIP
+                to.scanfill ! d.polys; size::block
+            d.end; camera
+              PAR
+                PAR i = 0 FOR 4
+                  IF
+                    child[i]
+                      to.child[i] ! d.end; camera
+                    TRUE
+                      SKIP
+                to.scanfill ! d.end; camera
+                to.geometry ! d.end; camera
+        --}}}
+        --{{{  results go up
+        [blockSize]INT block :
+        [max.tile]BYTE tile :
+        INT size, number, length :
+        WHILE TRUE
+          ALT
+            ALT i = 0 FOR 4
+              child[i] & from.child[i] ? CASE
+                u.polys; size::block
+                  to.parent ! u.polys; size::block
+                u.polyEnd
+                  to.parent ! u.polyEnd
+                u.tile; number; length::tile
+                  to.parent ! u.tile; number; length::tile
+            from.geometry ? CASE
+              u.polys; size::block
+                to.parent ! u.polys; size::block
+              u.polyEnd
+                to.parent ! u.polyEnd
+            from.scanfill ? CASE
+              u.tile; number; length::tile
+                to.parent ! u.tile; number; length::tile
+        --}}}
+      PAR
+        geometry (id - 1, found - 1, to.geometry, from.geometry)
+        scanfill (id - 1, found - 1, to.scanfill, from.scanfill)
+:

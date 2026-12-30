@@ -1,0 +1,124 @@
+-- WORKER.OCC - runs in all transputers but the root, how many there are ever
+--
+-- The loader of TBLIB fills in the parameters, see TBLOAD.INC
+
+#INCLUDE "protocol.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF DOWN from.parent, CHAN OF UP to.parent,
+             [4]CHAN OF UP from.child, [4]CHAN OF DOWN to.child,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  #INCLUDE "palette.inc"
+  #INCLUDE "nearest.inc"
+  #INCLUDE "colours.inc"
+  #INCLUDE "kernel.inc"
+  #INCLUDE "tracer.inc"
+
+  CHAN OF DOWN mine, work :
+  CHAN OF UP done, ready :
+  CHAN OF INT ask, reply :
+  CHAN OF BOOL more :
+  [4]BOOL child :
+  SEQ
+    --{{{  who are the children?
+    SEQ i = 0 FOR 4
+      child[i] := FALSE
+    SEQ i = 1 FOR found - 1
+      IF
+        net[i][n.parent] = id
+          child[net[i][n.link]] := TRUE
+        TRUE
+          SKIP
+    --}}}
+    PRI PAR
+      PAR
+        --{{{  scenes go down the tree
+        [scene.size]INT scene :
+        INT size :
+        WHILE TRUE
+          SEQ
+            from.parent ? size::scene
+            PAR
+              PAR i = 0 FOR 4
+                IF
+                  child[i]
+                    to.child[i] ! size::scene
+                  TRUE
+                    SKIP
+              mine ! size::scene
+        --}}}
+        --{{{  the newest scene waits here, an old one is forgotten
+        [scene.size]INT scene :
+        INT size, what :
+        BOOL fresh, hungry :
+        SEQ
+          fresh := FALSE
+          hungry := FALSE
+          WHILE TRUE
+            SEQ
+              ALT
+                mine ? size::scene
+                  fresh := TRUE
+                ask ? what
+                  IF
+                    what = 0
+                      hungry := TRUE           -- the painter wants a scene
+                    fresh
+                      reply ! 1                -- it only asks if there is a new one
+                    TRUE
+                      reply ! 0
+              IF
+                fresh AND hungry
+                  SEQ
+                    work ! size::scene
+                    fresh := FALSE
+                    hungry := FALSE
+                TRUE
+                  SKIP
+        --}}}
+        --{{{  tiles wait here, so the painter can begin with the next picture
+        VAL room IS 96 :
+        [room][tile.words]INT store :
+        [room][3]INT label :
+        INT first, number :
+        BOOL any :
+        SEQ
+          first := 0
+          number := 0
+          WHILE TRUE
+            ALT
+              (number < room) & done ? label[(first + number) \ room][0]; label[(first + number) \ room][1]; label[(first + number) \ room][2]; store[(first + number) \ room]
+                number := number + 1
+              (number > 0) & more ? any
+                SEQ
+                  ready ! label[first][0]; label[first][1]; label[first][2]; store[first]
+                  first := (first + 1) \ room
+                  number := number - 1
+        --}}}
+        --{{{  gets them out of the store
+        CHAN OF UP own :
+        PAR
+          [tile.words]INT tile :
+          INT serial, n, rays :
+          WHILE TRUE
+            SEQ
+              more ! TRUE
+              ready ? serial; n; rays; tile
+              own ! serial; n; rays; tile
+          --{{{  tiles go up the tree
+          [tile.words]INT tile :
+          INT serial, n, rays :
+          WHILE TRUE
+            SEQ
+              ALT
+                ALT i = 0 FOR 4
+                  child[i] & from.child[i] ? serial; n; rays; tile
+                    SKIP
+                own ? serial; n; rays; tile
+                  SKIP
+              to.parent ! serial; n; rays; tile
+          --}}}
+        --}}}
+      painter (id - 1, found - 1, ask, reply, work, done)
+:

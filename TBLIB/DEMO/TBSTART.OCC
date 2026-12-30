@@ -1,0 +1,74 @@
+-- TBSTART.OCC - finds all transputers, loads TBSTARTW.OCC into them and asks each one
+--
+-- Shows TBSTART.INC and everything it needs. Start here: every program for the whole box
+-- begins like this one
+
+#INCLUDE "start.inc"
+#INCLUDE "hostio.inc"
+#INCLUDE "tbnet.inc"
+
+PROC demo.start (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "xlink.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "tbload.inc"
+  #INCLUDE "tbstart.inc"
+
+  VAL rounds IS 100000 :
+  [tb.max][n.size]INT net :          -- what was found, see TBNET.INC
+  [32 * 1024]BYTE buffer :           -- room for TBSTART.RSC
+  [4]BOOL child :                    -- is there a transputer at this link?
+  [4]INT in.at, out.at :
+  [tb.max]INT ticks :
+  INT found :
+  BOOL ok :
+  SEQ
+    so.write.string.nl (fs, ts, "TBSTART - all transputers of the box say hello")
+    tb.start (fs, ts, "tbstart.rsc", buffer, net, found, child, in.at, out.at, ok)
+    IF
+      ok
+        -- the links get their protocols, now the workers can talk
+        [4]CHAN OF ANSWER from.child RETYPES in.at :
+        [4]CHAN OF QUESTION to.child RETYPES out.at :
+        SEQ
+          --{{{  the question goes to the children, they pass it on
+          SEQ i = 0 FOR 4
+            IF
+              child[i]
+                to.child[i] ! rounds
+              TRUE
+                SKIP
+          --}}}
+          --{{{  one answer from each worker, in any order
+          SEQ n = 1 FOR found - 1
+            INT who, time :
+            SEQ
+              ALT i = 0 FOR 4
+                child[i] & from.child[i] ? who; time
+                  SKIP
+              ticks[who] := time
+          --}}}
+          --{{{  table
+          so.write.string.nl (fs, ts, "")
+          so.write.string.nl (fs, ts, " No  type  memory   booted by    steps   test")
+          SEQ i = 1 FOR found - 1
+            SEQ
+              so.write.int (fs, ts, i, 3)
+              so.write.string (fs, ts, "    T")
+              so.write.int (fs, ts, net[i][n.type], 0)
+              so.write.int (fs, ts, net[i][n.memory], 6)
+              so.write.string (fs, ts, " K  no")
+              so.write.int (fs, ts, net[i][n.parent], 3)
+              so.write.string (fs, ts, " link")
+              so.write.int (fs, ts, net[i][n.link], 2)
+              so.write.int (fs, ts, net[i][n.depth], 6)
+              so.write.int (fs, ts, (ticks[i] * 8) / 125, 7)
+              so.write.string.nl (fs, ts, " ms")
+          --}}}
+          so.exit (fs, ts, sps.success)
+      TRUE
+        so.exit (fs, ts, sps.failure)
+:

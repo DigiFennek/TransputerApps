@@ -1,0 +1,122 @@
+-- ROOT.OCC - the transputer at the PC: loads the others, then the game
+
+#INCLUDE "protocol.inc"
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+#INCLUDE "tbnet.inc"
+
+PROC murmel.root (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #USE "xlink.lib"
+  #USE "snglmath.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "tbload.inc"
+  #INCLUDE "tbstart.inc"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbsound.inc"             -- before TBVESA.INC: both have a tb.pitch, the second one is needed
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+  #INCLUDE "tbmouse.inc"
+  #INCLUDE "tbpoint.inc"
+  #INCLUDE "tbmenu.inc"
+  #INCLUDE "tbesc.inc"
+  #INCLUDE "palette.inc"
+  #INCLUDE "font.inc"
+  #INCLUDE "tile.inc"
+  #INCLUDE "level.inc"
+  #INCLUDE "sound.inc"
+  #INCLUDE "screen.inc"
+  #INCLUDE "collect.inc"
+  #INCLUDE "game.inc"
+
+  [4]BOOL child :
+  [4]INT in.at, out.at :
+  INT found, level :
+  BOOL ok, mouse, again :
+  SEQ
+    tb.exit.start ()
+    so.write.string.nl (fs, ts, "TRANSPUTER MURMEL")
+    --{{{  load WORKER.OCC into the network
+    [tb.max][n.size]INT net :
+    [32 * 1024]BYTE buffer :
+    tb.start (fs, ts, "murmel.rsc", buffer, net, found, child, in.at, out.at, ok)
+    --}}}
+    IF
+      ok
+        SEQ
+          read.levels (fs, ts, ok)
+          IF
+            ok
+              SKIP
+            TRUE
+              so.write.string.nl (fs, ts, "LEVELS.TXT is missing, or there is no line with LEVEL in it")
+      TRUE
+        SKIP
+    IF
+      ok
+        SEQ
+          so.write.string.nl (fs, ts, "")
+          so.write.string.nl (fs, ts, "  Two stones of the same colour stay open. Open them all, do not fall down")
+          so.write.string.nl (fs, ts, "  The mouse pushes the ball   ESC: menu and pause")
+          so.write.string.nl (fs, ts, "  N next level  P level before  R again  L read LEVELS.TXT  D demo  S sound")
+          start.sound ()
+          tb.screen.open (wide, high, ok)
+          IF
+            ok
+              [4]CHAN OF UP from.child RETYPES in.at :
+              [4]CHAN OF DOWN to.child RETYPES out.at :
+              SEQ
+                start.screen ()
+                tb.mouse.find (wide, high, mouse)
+                level := 0
+                chance.seed := 1
+                serial := 0
+                rows.left := mix.rows
+                again := TRUE
+                WHILE again
+                  SEQ
+                    CHAN OF FRAME frames :
+                    CHAN OF EVENTS events :
+                    CHAN OF UP ready :
+                    CHAN OF BALLS balls :
+                    CHAN OF BOOL ask, stop :
+                    PRI PAR
+                      collect (from.child, child, ask, ready, balls, stop)
+                      PAR
+                        sender (fs, ts, frames, events)
+                        SEQ
+                          game (ask, ready, balls, to.child, child, found - 1, mouse, frames, events,
+                                level, again)
+                          stop.collect (ready, stop)
+                    IF
+                      again
+                        SEQ
+                          panel.high := 0
+                          read.levels (fs, ts, ok)
+                          again := ok
+                          IF
+                            level >= levels
+                              level := 0
+                            TRUE
+                              SKIP
+                      TRUE
+                        SKIP
+                tb.clean ()
+                IF
+                  ok
+                    so.write.string.nl (fs, ts, "The ball is back in its bag.")
+                  TRUE
+                    so.write.string.nl (fs, ts, "LEVELS.TXT is missing, or there is no line with LEVEL in it")
+                tb.exit ()
+            TRUE
+              SEQ
+                tb.clean ()
+                so.write.string.nl (fs, ts, "This needs the VESA mode 640 x 480 with 256 colours")
+                so.exit (fs, ts, sps.failure)
+      TRUE
+        so.exit (fs, ts, sps.failure)
+:

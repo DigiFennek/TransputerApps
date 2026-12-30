@@ -1,0 +1,63 @@
+-- TBESC.OCC - ESC once: menu and pause, ESC again: go on, ESC five times: end at once
+--
+-- Shows TBESC.INC with a program that has nothing to do but count. The keys come from the
+-- keyboard port of the PC, so the program also knows when a key is released
+
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+
+PROC demo.esc (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbesc.inc"
+
+  VAL second IS 15625 :
+  INT code, last.code, count, next, now :
+  BYTE value, result :
+  BOOL menu :
+  TIMER clock :
+  SEQ
+    so.write.string.nl (fs, ts, "TBESC - ESC: pause, five times within five seconds: quit")
+    tb.exit.start ()
+    tb.escape.start ()
+    last.code := #9C                           -- the Enter key of the command line
+    count := 0
+    menu := FALSE
+    clock ? next
+    WHILE TRUE                                 -- tb.escape ends it
+      SEQ
+        dos.port.read (fs, ts, #60(INT16), value, result)
+        code := INT value
+        IF
+          (code = last.code) OR (code >= #80)  -- nothing new, or a key was released
+            SKIP
+          TRUE
+            SEQ
+              tb.escape (code)                 -- every key: any other one starts again
+              IF
+                code <> #01
+                  SKIP
+                TRUE
+                  SEQ
+                    menu := NOT menu
+                    IF
+                      menu
+                        so.write.string (fs, ts, " [pause] ")
+                      TRUE
+                        so.write.string (fs, ts, " [go on] ")
+        last.code := code
+        tb.interrupt (#21(INT16), #0C00, 0, 0, 0)        -- empty the keyboard buffer
+        clock ? now
+        IF
+          (now AFTER next) AND (NOT menu)
+            SEQ
+              count := count + 1
+              so.write.int (fs, ts, count, 0)
+              so.write.string (fs, ts, " ")
+              next := now PLUS second
+          TRUE
+            SKIP
+:

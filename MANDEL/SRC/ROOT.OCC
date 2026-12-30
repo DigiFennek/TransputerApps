@@ -1,0 +1,119 @@
+-- ROOT.OCC - the transputer at the PC: loads the others, then painter and display
+
+#INCLUDE "protocol.inc"
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+#INCLUDE "tbnet.inc"
+
+PROC mandel.root (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #USE "xlink.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "tbload.inc"
+  #INCLUDE "tbstart.inc"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+  #INCLUDE "tbmouse.inc"
+  #INCLUDE "tbpoint.inc"
+  #INCLUDE "tbmenu.inc"
+  #INCLUDE "tbesc.inc"
+  #INCLUDE "display.inc"
+  #INCLUDE "painter.inc"
+
+  --{{{  PROC read.size
+  PROC read.size (INT wide, high)
+    -- MANDEL 800x600, or only MANDEL 800
+    VAL sizes IS [[320, 200], [640, 400], [640, 480], [800, 600], [1024, 768]] :
+    [256]BYTE line :
+    INT length, number, first :
+    BYTE result :
+    BOOL inside :
+    SEQ
+      wide := 640
+      high := 480
+      so.commandline (fs, ts, sp.short.commandline, length, line, result)
+      IF
+        result = spr.ok
+          SKIP
+        TRUE
+          length := 0
+      --{{{  the first two numbers
+      number := 0
+      first := 0
+      inside := FALSE
+      SEQ i = 0 FOR length
+        VAL c IS (INT line[i]) - (INT '0') :
+        IF
+          (c >= 0) AND (c <= 9)
+            SEQ
+              IF
+                inside
+                  SKIP
+                TRUE
+                  SEQ
+                    first := number
+                    number := 0
+                    inside := TRUE
+              number := ((number * 10) + c) /\ #FFFF
+          TRUE
+            inside := FALSE
+      --}}}
+      SEQ i = 0 FOR SIZE sizes
+        IF
+          ((sizes[i][0] = first) AND (sizes[i][1] = number)) OR ((first = 0) AND (sizes[i][0] = number))
+            SEQ
+              wide := sizes[i][0]
+              high := sizes[i][1]
+          TRUE
+            SKIP
+  :
+  --}}}
+
+  [4]BOOL child :
+  [4]INT in.at, out.at :
+  INT found, wide, high :
+  BOOL ok :
+  [tb.max][n.size]INT net :
+  SEQ
+    so.write.string.nl (fs, ts, "TRANSPUTER MANDEL")
+    read.size (wide, high)
+    --{{{  load WORKER.OCC into the network
+    [32 * 1024]BYTE buffer :
+    tb.start (fs, ts, "mandel.rsc", buffer, net, found, child, in.at, out.at, ok)
+    --}}}
+    IF
+      ok
+        SEQ
+          so.write.string.nl (fs, ts, "")
+          so.write.string.nl (fs, ts, "  Mouse: draw a frame or click to zoom in, right button: back")
+          so.write.string.nl (fs, ts, "  Cursor keys move   Enter zoom in   - zoom out   Backspace back   W whole")
+          so.write.string.nl (fs, ts, "  1 less depth   2 more depth   C colours   I numbers   ESC menu")
+          tb.exit.start ()
+          tb.screen.open (wide, high, ok)
+          IF
+            ok
+              SKIP
+            TRUE
+              SEQ
+                wide := 320
+                high := 200
+                tb.screen.open (wide, high, ok)
+          [4]CHAN OF UP from.child RETYPES in.at :
+          [4]CHAN OF DOWN to.child RETYPES out.at :
+          CHAN OF EVENTS ask :
+          CHAN OF BLOCKS blocks :
+          SEQ
+            PAR
+              painter (wide, high, [net FROM 0 FOR found], from.child, to.child, child, ask, blocks)
+              display (ask, blocks)
+            tb.clean ()
+            so.write.string.nl (fs, ts, "Back from the seahorses.")
+            tb.exit ()
+      TRUE
+        so.exit (fs, ts, sps.failure)
+:

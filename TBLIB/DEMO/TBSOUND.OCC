@@ -1,0 +1,220 @@
+-- TBSOUND.OCC - plays a song with the AdLib card, then you play
+--
+-- Shows TBSOUND.INC: instruments, notes and drums. And how a program that waits all the time
+-- still hears ESC: it never sleeps, it looks at the keyboard until the time is over
+
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+
+PROC demo.sound (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbesc.inc"
+  #INCLUDE "tbsound.inc"
+
+  --{{{  instruments and channels
+  VAL sounds IS [[#61, #17, #A3, #35, #01,  #61, #08, #F4, #26, #00,  #08],      -- brass
+                 [#21, #12, #F4, #55, #00,  #21, #08, #F5, #48, #00,  #0A],      -- bass
+                 [#07, #1A, #F2, #74, #00,  #01, #06, #F2, #55, #00,  #00],      -- bell
+                 [#31, #1C, #71, #15, #01,  #21, #0A, #72, #17, #00,  #0A]] :    -- strings
+  VAL lead IS 0 :                    -- channels
+  VAL bass IS 1 :
+  --}}}
+  --{{{  song
+  -- Alle meine Entchen: note and length, 60 is c', length 1 is a quaver
+  VAL song IS [[60, 1], [62, 1], [64, 1], [65, 1], [67, 2], [67, 2],
+               [69, 1], [69, 1], [69, 1], [69, 1], [67, 4],
+               [69, 1], [69, 1], [69, 1], [69, 1], [67, 4],
+               [65, 1], [65, 1], [65, 1], [65, 1], [64, 2], [64, 2],
+               [62, 1], [62, 1], [62, 1], [62, 1], [60, 4]] :
+  VAL below IS [48, 48, 53, 48, 53, 48, 53, 48, 55, 48] :             -- the bass, every 4 quavers
+  --}}}
+
+  --{{{  keys: scan codes of the keyboard port
+  VAL k.esc   IS #01 :
+  VAL k.enter IS #1C :
+  VAL k.space IS #39 :
+  VAL k.q     IS #10 :
+  --}}}
+  INT last.code, down, up :          -- the key that was just pressed or released, 0: none
+  INT next :                         -- the song goes on at this time
+  BOOL found, running, paused :
+
+  --{{{  PROC look
+  PROC look ()
+    -- one look at the keyboard. ESC works here, so it works everywhere
+    BYTE value, result :
+    INT code :
+    SEQ
+      down := 0
+      up := 0
+      dos.port.read (fs, ts, #60(INT16), value, result)
+      code := INT value
+      IF
+        code = last.code
+          SKIP
+        code >= #80
+          up := code - #80
+        TRUE
+          SEQ
+            down := code
+            tb.escape (code)                   -- five times: the end
+            IF
+              code = k.esc
+                SEQ
+                  paused := NOT paused
+                  tb.release (lead)
+                  tb.release (bass)
+                  tb.sound.send ()
+                  IF
+                    paused
+                      so.write.string (fs, ts, "[pause, ESC: go on, Q: quit] ")
+                    TRUE
+                      SKIP
+              paused AND (code = k.q)
+                running := FALSE
+              TRUE
+                SKIP
+      last.code := code
+      tb.interrupt (#21(INT16), #0C00, 0, 0, 0)          -- empty the keyboard buffer
+  :
+  --}}}
+  --{{{  PROC wait
+  PROC wait (VAL INT ms, BOOL playing)
+    -- until next, a pause makes it later. Enter ends the song
+    TIMER clock :
+    INT before, now :
+    SEQ
+      next := next PLUS ((ms * 125) / 8)
+      clock ? now
+      WHILE (running AND playing) AND (paused OR (next AFTER now))
+        SEQ
+          before := now
+          look ()
+          clock ? now
+          IF
+            paused
+              next := next PLUS (now MINUS before)
+            down = k.enter
+              playing := FALSE
+            TRUE
+              SKIP
+  :
+  --}}}
+  --{{{  PROC play.song
+  PROC play.song ()
+    -- tb.strike and the others only write to a queue, tb.sound.send brings it to the card
+    VAL quaver IS 220 :              -- milliseconds
+    INT at :                         -- quavers since the beginning
+    BOOL playing :
+    TIMER clock :
+    SEQ
+      at := 0
+      playing := TRUE
+      clock ? next
+      SEQ i = 0 FOR SIZE song
+        VAL note IS song[i][0] :
+        VAL length IS song[i][1] :
+        SEQ k = 0 FOR length
+          IF
+            running AND playing
+              SEQ
+                IF
+                  k = 0
+                    tb.strike (lead, note + 12, 0)
+                  TRUE
+                    SKIP
+                IF
+                  (at \ 4) = 0
+                    SEQ
+                      tb.strike (bass, below[at / 4], 0)
+                      tb.drums (tb.bass.drum \/ tb.hihat)
+                  (at \ 4) = 2
+                    tb.drums (tb.snare \/ tb.hihat)
+                  TRUE
+                    tb.drums (tb.hihat)
+                tb.sound.send ()
+                wait (quaver - 30, playing)
+                IF
+                  k = (length - 1)
+                    SEQ
+                      tb.release (lead)        -- a small gap before the next note
+                      tb.sound.send ()
+                  TRUE
+                    SKIP
+                wait (30, playing)
+                at := at + 1
+            TRUE
+              SKIP
+      tb.release (lead)
+      tb.release (bass)
+      tb.sound.send ()
+  :
+  --}}}
+  --{{{  PROC play.keys
+  PROC play.keys ()
+    -- the places are the same on every keyboard, the letters are those of a German one
+    VAL keys  IS [#1E, #11, #1F, #12, #20, #21, #14, #22, #15, #23, #16, #24, #25] :
+    VAL notes IS "C C#D D#E F F#G G#A A#H C " :
+    INT held :                       -- this one sounds
+    SEQ
+      held := -1
+      WHILE running
+        SEQ
+          look ()
+          IF
+            paused
+              SKIP
+            down = k.space
+              tb.drums (tb.snare \/ tb.bass.drum)
+            (down >= #02) AND (down <= #05)              -- 1 to 4
+              SEQ
+                tb.release (lead)
+                tb.instrument (lead, sounds[down - #02])
+            TRUE
+              SEQ i = 0 FOR SIZE keys
+                IF
+                  keys[i] = down
+                    SEQ
+                      held := i
+                      tb.strike (lead, 72 + i, 0)
+                      so.write.string (fs, ts, [notes FROM i * 2 FOR 2])
+                      so.write.string (fs, ts, " ")
+                  (keys[i] = up) AND (held = i)
+                    tb.release (lead)
+                  TRUE
+                    SKIP
+          tb.sound.send ()
+  :
+  --}}}
+  SEQ
+    tb.exit.start ()
+    tb.escape.start ()
+    last.code := #9C                           -- the Enter key of the command line
+    running := TRUE
+    paused := FALSE
+    so.write.string.nl (fs, ts, "TBSOUND - ESC: pause, five times: quit. Enter: no song")
+    tb.sound.find (found)
+    IF
+      found
+        SEQ
+          tb.instrument (lead, sounds[0])
+          tb.instrument (bass, sounds[1])
+          tb.drum.set ()
+          play.song ()
+          IF
+            running
+              SEQ
+                so.write.nl (fs, ts)
+                so.write.string.nl (fs, ts, "Your turn: A S D F G H J K and W E T Z U play, 1 to 4 instruments, space drums")
+                play.keys ()
+            TRUE
+              SKIP
+          so.write.nl (fs, ts)
+      TRUE
+        so.write.string.nl (fs, ts, "There is no AdLib card")
+    tb.exit ()                                 -- silence, or the last note never ends
+:

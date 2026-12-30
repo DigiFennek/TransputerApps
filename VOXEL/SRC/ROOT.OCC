@@ -1,0 +1,45 @@
+-- ROOT.OCC - the transputer at the PC: loads the others, then flight, picture, display
+
+#INCLUDE "voxel.inc"
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+#INCLUDE "tbnet.inc"
+
+PROC voxel.vga (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #USE "xlink.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "tbload.inc"
+  #INCLUDE "tbstart.inc"
+  #INCLUDE "tbmenu.inc"
+  #INCLUDE "menu.inc"
+  #INCLUDE "flyer.inc"
+  #INCLUDE "display.inc"
+
+  [4]BOOL child :
+  [4]INT in.at, out.at :
+  INT found :
+  BOOL ok :
+  SEQ
+    so.write.string.nl (fs, ts, "TRANSPUTER VOXEL")
+    --{{{  load WORKER.OCC into the network
+    [tb.max][n.size]INT net :
+    [64 * 1024]BYTE buffer :
+    tb.start (fs, ts, "voxel.rsc", buffer, net, found, child, in.at, out.at, ok)
+    --}}}
+    IF
+      ok
+        [4]CHAN OF TILES from.child RETYPES in.at :
+        [4]CHAN OF PARAMS to.child RETYPES out.at :
+        CHAN OF PICTURES pictures :
+        CHAN OF ORDERS keys :
+        PAR
+          voxel.root (keys, pictures, from.child, to.child, child, found - 1)
+          pc.display (fs, ts, pictures, keys)
+      TRUE
+        so.exit (fs, ts, sps.failure)
+:

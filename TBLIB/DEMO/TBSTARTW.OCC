@@ -1,0 +1,50 @@
+-- TBSTARTW.OCC - the worker of TBSTART.OCC, it runs in all transputers but the root
+--
+-- The loader fills in the parameters, see TBLOAD.INC. They always look like this, only the
+-- protocols are different
+
+#INCLUDE "start.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF QUESTION from.parent, CHAN OF ANSWER to.parent,
+             [4]CHAN OF ANSWER from.child, [4]CHAN OF QUESTION to.child,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  [4]BOOL child :
+  INT rounds, start, stop, who, ticks :
+  REAL32 sum :
+  TIMER clock :
+  SEQ
+    --{{{  who are my children?
+    SEQ i = 0 FOR 4
+      child[i] := FALSE
+    SEQ i = 1 FOR found - 1
+      IF
+        net[i][n.parent] = id
+          child[net[i][n.link]] := TRUE
+        TRUE
+          SKIP
+    --}}}
+    from.parent ? rounds
+    PAR i = 0 FOR 4
+      IF
+        child[i]
+          to.child[i] ! rounds
+        TRUE
+          SKIP
+    --{{{  the test: many small calculations, a transputer with 25 MHz needs less time
+    clock ? start
+    sum := 0.0(REAL32)
+    SEQ i = 0 FOR rounds
+      sum := (sum * 0.5(REAL32)) + 1.0(REAL32)
+    clock ? stop
+    --}}}
+    to.parent ! id; stop MINUS start
+    -- a worker must never end. From now on it passes on what the others say
+    WHILE TRUE
+      SEQ
+        ALT i = 0 FOR 4
+          child[i] & from.child[i] ? who; ticks
+            SKIP
+        to.parent ! who; ticks
+:

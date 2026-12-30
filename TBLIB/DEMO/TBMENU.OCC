@@ -1,0 +1,158 @@
+-- TBMENU.OCC - a menu for the mouse: it changes the colour of the background
+--
+-- Shows TBMENU.INC: tb.menu.line tells which line is below the pointer, tb.menu.box shows
+-- what is on. The program paints the rest of the menu itself. With TBPOINT.INC for the pointer
+
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+
+PROC demo.menu (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+  #INCLUDE "tbmouse.inc"
+  #INCLUDE "tbpoint.inc"
+  #INCLUDE "tbmenu.inc"
+  #INCLUDE "letters.inc"
+
+  VAL lines IS ["RED   ", "GREEN ", "BLUE  ", "BRIGHT", "QUIT  "] :
+  VAL backs IS [[40, 10, 10], [8, 36, 14], [10, 18, 44]] :
+  VAL switch IS 3 :                  -- these lines have a box: the first three and this one
+  VAL c.back  IS 0 :
+  VAL c.black IS 1 :
+  VAL c.white IS 2 :
+  VAL left IS 116 :                  -- place and size of the menu
+  VAL top  IS 60 :
+  VAL wide IS 88 :
+  VAL step IS 16 :                   -- from one line to the next
+  VAL high IS step * (SIZE lines) :
+
+  [320 * 200]BYTE picture :
+  INT x, y, buttons, old.x, old.y, old.buttons, line, chosen, back :
+  BOOL ok, mouse, running, bright :
+
+  --{{{  PROC send
+  PROC send (VAL INT from.y, count)
+    -- whole lines of the picture with the pointer
+    [320]BYTE pixels :
+    SEQ j = from.y FOR count
+      IF
+        j < 200
+          SEQ
+            pixels := [picture FROM j * 320 FOR 320]
+            tb.pointer (pixels, 0, j, x, y, c.black, c.white)
+            tb.screen.write (0, j, pixels)
+        TRUE
+          SKIP
+  :
+  --}}}
+  --{{{  PROC background
+  PROC background ()
+    [3]INT rgb :
+    SEQ
+      rgb := backs[back]
+      IF
+        bright
+          SEQ i = 0 FOR 3
+            rgb[i] := rgb[i] + 19
+        TRUE
+          SKIP
+      tb.colour (c.back, rgb)
+  :
+  --}}}
+  --{{{  PROC paint.menu
+  PROC paint.menu ()
+    -- the chosen line is white
+    SEQ i = 0 FOR SIZE lines
+      VAL line.y IS top + (i * step) :
+      INT paper, ink :
+      SEQ
+        paper := c.black
+        ink := c.white
+        IF
+          i = chosen
+            SEQ
+              paper := c.white
+              ink := c.black
+          TRUE
+            SKIP
+        SEQ j = line.y FOR step
+          SEQ k = left FOR wide
+            picture[(j * 320) + k] := BYTE paper
+        write.text (picture, 320, left + 28, line.y + 5, ink, lines[i])
+        IF
+          i > switch
+            SKIP                               -- it only does something
+          TRUE
+            VAL on IS (i = back) OR ((i = switch) AND bright) :
+            SEQ j = line.y + 4 FOR 9
+              tb.menu.box ([picture FROM j * 320 FOR 320], 0, j, left + 10, line.y + 4, 9, on, ink, -1)
+  :
+  --}}}
+  SEQ
+    tb.exit.start ()
+    so.write.string.nl (fs, ts, "TBMENU - click a line")
+    tb.screen.open (320, 200, ok)
+    back := 2
+    bright := FALSE
+    background ()
+    tb.colour (c.black, [0, 0, 0])
+    tb.colour (c.white, [63, 63, 63])
+    tb.mouse.find (320, 200, mouse)
+    SEQ i = 0 FOR SIZE picture
+      picture[i] := BYTE c.back
+    x := 160
+    y := 30
+    buttons := 0
+    chosen := -1
+    paint.menu ()
+    send (0, 200)
+    running := mouse
+    WHILE running
+      SEQ
+        old.x := x
+        old.y := y
+        old.buttons := buttons
+        tb.mouse.look (x, y, buttons)
+        line := tb.menu.line (x, y, left, top, wide, step, SIZE lines)       -- -1: none
+        IF
+          line <> chosen
+            SEQ
+              chosen := line
+              paint.menu ()
+              send (top, high)
+          TRUE
+            SKIP
+        IF
+          (x <> old.x) OR (y <> old.y)
+            SEQ
+              send (old.y, tb.arrow.y)
+              send (y, tb.arrow.y)
+          TRUE
+            SKIP
+        IF
+          (chosen < 0) OR (((buttons /\ 1) = 0) OR ((old.buttons /\ 1) <> 0))
+            SKIP                               -- no line, or no new click
+          chosen > switch
+            running := FALSE
+          TRUE
+            SEQ
+              IF
+                chosen = switch
+                  bright := NOT bright
+                TRUE
+                  back := chosen
+              background ()
+              paint.menu ()
+              send (top, high)
+    tb.clean ()
+    IF
+      mouse
+        SKIP
+      TRUE
+        so.write.string.nl (fs, ts, "There is no mouse driver")
+    tb.exit ()
+:

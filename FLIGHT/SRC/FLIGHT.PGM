@@ -1,0 +1,23 @@
+-- FLIGHT.PGM - only the root transputer. The program finds all the others itself and
+-- loads FLIGHT.RSC into them, however many there are and whatever the wiring is
+
+VAL K IS 1024 :
+
+NODE root :
+ARC hostlink :
+
+NETWORK flight
+  DO
+    SET root (type, memsize := "T800", 1024 * K)
+    CONNECT root[link][0] TO HOST WITH hostlink
+:
+
+#INCLUDE "hostio.inc"
+#USE "root.c8h"
+
+CONFIG
+  CHAN OF SP fs, ts :
+  PLACE fs, ts ON hostlink :
+  PROCESSOR root
+    flight.root (fs, ts)
+:

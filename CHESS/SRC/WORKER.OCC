@@ -1,0 +1,22 @@
+-- WORKER.OCC - runs in all transputers but the root: searches and passes packets on
+--
+-- The loader of TBLIB fills in the parameters, see TBLOAD.INC. The packets use all links,
+-- not only those to the parent and the children
+
+#INCLUDE "protocol.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF PACKET from.parent, to.parent,
+             [4]CHAN OF PACKET in, out,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  VAL places IS 56 :
+
+  #INCLUDE "router.inc"
+  #INCLUDE "engine.inc"
+
+  CHAN OF PACKET to.net, from.net :
+  PRI PAR
+    router (net[id], in, out, to.net, from.net)
+    engine (id, from.net, to.net)
+:

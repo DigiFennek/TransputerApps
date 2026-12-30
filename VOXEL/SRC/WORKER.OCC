@@ -1,0 +1,64 @@
+-- WORKER.OCC - runs in all transputers but the root, how many there are ever
+--
+-- The loader of TBLIB fills in the parameters, see TBLOAD.INC
+
+#INCLUDE "voxel.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF PARAMS from.parent, CHAN OF TILES to.parent,
+             [4]CHAN OF TILES from.child, [4]CHAN OF PARAMS to.child,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  #INCLUDE "terrain.inc"
+  #INCLUDE "tbtiles.inc"
+  #INCLUDE "render.inc"
+
+  CHAN OF PARAMS work :
+  CHAN OF TILES done :
+  [4]BOOL child :
+  SEQ
+    --{{{  who are the children?
+    SEQ i = 0 FOR 4
+      child[i] := FALSE
+    SEQ i = 1 FOR found - 1
+      IF
+        net[i][n.parent] = id
+          child[net[i][n.link]] := TRUE
+        TRUE
+          SKIP
+    --}}}
+    IF
+      child[0] OR (child[1] OR (child[2] OR child[3]))
+        PRI PAR
+          PAR
+            --{{{  parameters go down the tree
+            [n.params]INT p :
+            WHILE TRUE
+              SEQ
+                from.parent ? p
+                PAR
+                  PAR i = 0 FOR 4
+                    IF
+                      child[i]
+                        to.child[i] ! p
+                      TRUE
+                        SKIP
+                  work ! p
+            --}}}
+            --{{{  tiles go up
+            [max.tile]BYTE tile :
+            INT n, length :
+            WHILE TRUE
+              SEQ
+                ALT
+                  ALT i = 0 FOR 4
+                    child[i] & from.child[i] ? n; length::tile
+                      SKIP
+                  done ? n; length::tile
+                    SKIP
+                to.parent ! n; length::tile
+            --}}}
+          renderer (id - 1, found - 1, work, done)
+      TRUE
+        renderer (id - 1, found - 1, from.parent, to.parent)
+:

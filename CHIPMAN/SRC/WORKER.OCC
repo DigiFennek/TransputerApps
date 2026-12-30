@@ -1,0 +1,91 @@
+-- WORKER.OCC - runs in all transputers but the root, how many there are ever
+--
+-- The loader of TBLIB fills in the parameters, see TBLOAD.INC
+
+#INCLUDE "protocol.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF ORDERS from.parent, CHAN OF REPORTS to.parent,
+             [4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  #INCLUDE "palette.inc"
+  #INCLUDE "temple.inc"
+  #INCLUDE "brain.inc"
+
+  VAL workers IS found - 1 :
+  CHAN OF PLAN work :
+  CHAN OF LINES done :
+  CHAN OF WAY decided :
+  [4]BOOL child :
+  SEQ
+    --{{{  who are the children?
+    SEQ i = 0 FOR 4
+      child[i] := FALSE
+    SEQ i = 1 FOR workers
+      IF
+        net[i][n.parent] = id
+          child[net[i][n.link]] := TRUE
+        TRUE
+          SKIP
+    --}}}
+    PRI PAR
+      PAR
+        --{{{  orders go down the tree, one of them may be a question to our bug
+        [walls]BYTE plan, next.plan :
+        [q.size]INT ask :
+        INT way :
+        WHILE TRUE
+          from.parent ? CASE
+            o.plan; next.plan
+              SEQ
+                PAR i = 0 FOR 4
+                  IF
+                    child[i]
+                      to.child[i] ! o.plan; next.plan
+                    TRUE
+                      SKIP
+                work ! next.plan
+            o.start
+              SEQ
+                PAR i = 0 FOR 4
+                  IF
+                    child[i]
+                      to.child[i] ! o.start
+                    TRUE
+                      SKIP
+                plan := next.plan
+            o.ask; ask
+              SEQ
+                PAR i = 0 FOR 4
+                  IF
+                    child[i]
+                      to.child[i] ! o.ask; ask
+                    TRUE
+                      SKIP
+                IF
+                  (ask[q.bug] \ workers) = (id - 1)
+                    SEQ
+                      think (plan, ask, way)
+                      decided ! ask[q.bug]; way
+                  TRUE
+                    SKIP
+        --}}}
+        --{{{  reports go up
+        [x.size]BYTE line :
+        INT y, bug, way :
+        WHILE TRUE
+          ALT
+            decided ? bug; way
+              to.parent ! r.way; bug; way
+            ALT i = 0 FOR 4
+              child[i] & from.child[i] ? CASE
+                r.line; y; line
+                  to.parent ! r.line; y; line
+                r.way; bug; way
+                  to.parent ! r.way; bug; way
+            done ? y; line
+              to.parent ! r.line; y; line
+        --}}}
+      builder (id - 1, workers, work, done)
+:

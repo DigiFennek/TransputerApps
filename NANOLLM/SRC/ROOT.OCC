@@ -1,0 +1,307 @@
+-- ROOT.OCC - the transputer at the PC: loads the others, distributes the model, then
+-- keyboard, screen and everything that happens between the steps of the workers
+
+#INCLUDE "llm.inc"
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+#INCLUDE "tbnet.inc"
+
+PROC nano.root (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #USE "xlink.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "tbload.inc"
+  #INCLUDE "tbstart.inc"
+  #INCLUDE "split.inc"
+  #INCLUDE "kernel.inc"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbesc.inc"
+
+  VAL escape IS 27(BYTE) :           -- as a letter
+  --{{{  PROC pressed
+  PROC pressed (VAL BYTE key)
+    -- for TBESC.INC. Here letters arrive, not scan codes
+    IF
+      key = escape
+        tb.escape (#01)
+      TRUE
+        tb.escape (0)
+  :
+  --}}}
+  --{{{  PROC help
+  PROC help ()
+    SEQ
+      so.write.string.nl (fs, ts, "Write how a story begins, the transputers go on. Any key stops them.")
+      so.write.string.nl (fs, ts, "Enter alone: a new story    /t 8: courage 0 to 20    /q: quit    ESC: this help")
+      so.write.nl (fs, ts)
+  :
+  --}}}
+  --{{{  PROC read.line
+  PROC read.line ([]BYTE line, INT length)
+    -- until Enter. ESC alone shows the help, otherwise it deletes the line
+    BYTE key, result :
+    BOOL reading :
+    SEQ
+      so.write.string (fs, ts, "> ")
+      length := 0
+      reading := TRUE
+      WHILE reading
+        SEQ
+          so.getkey (fs, ts, key, result)
+          pressed (key)
+          IF
+            result <> spr.ok
+              SKIP
+            key = 13(BYTE)
+              reading := FALSE
+            key = escape
+              SEQ
+                IF
+                  length = 0
+                    SEQ
+                      so.write.nl (fs, ts)
+                      help ()
+                      so.write.string (fs, ts, "> ")
+                  TRUE
+                    SEQ i = 0 FOR length
+                      so.write.string (fs, ts, "*#08 *#08")
+                length := 0
+            (key = 8(BYTE)) OR (key = 127(BYTE))
+              IF
+                length > 0
+                  SEQ
+                    length := length - 1
+                    so.write.string (fs, ts, "*#08 *#08")
+                TRUE
+                  SKIP
+            (key >= ' ') AND (length < (SIZE line))
+              SEQ
+                line[length] := key
+                length := length + 1
+                so.write.char (fs, ts, key)
+            TRUE
+              SKIP
+  :
+  --}}}
+
+  --{{{  PROC play
+  PROC play ([4]CHAN OF ANSWERS up, [4]CHAN OF ORDERS down, VAL INT kids,
+             VAL [4]INT kid.rank, VAL INT workers, places)
+
+    CHAN OF ORDERS post :
+    CHAN OF INT wanted :
+    CHAN OF ANSWERS rows :
+    [3]CHAN OF [slice]REAL32 in :
+    #INCLUDE "model.inc"
+    #INCLUDE "text.inc"
+
+    [vocab][dim]REAL32 words :
+    [layers][dim]REAL32 look.norm, think.norm :
+    [dim]REAL32 last.norm, look.out :
+
+    #INCLUDE "tree.inc"
+    #INCLUDE "rootkern.inc"
+    #INCLUDE "think.inc"
+
+    VAL ticks IS 15625 :             -- per second, low priority
+    TIMER clock :
+
+    --{{{  PROC tell
+    PROC tell (VAL []INT given, VAL INT number, tenths, INT seed)
+      -- given: the beginning of the story
+      [vocab]REAL32 likely :
+      [4]REAL64 c, s :
+      INT piece, position, last, from, now, rate :
+      BOOL stop :
+      CHAN OF INT show :
+      CHAN OF BOOL stopped :
+      SEQ
+        SEQ i = 0 FOR 4
+          SEQ
+            c[i] := 1.0(REAL64)
+            s[i] := 0.0(REAL64)
+        position := 0
+        piece := given[0]
+        last := places * workers
+        IF
+          last > longest
+            last := longest
+          TRUE
+            SKIP
+        clock ? from
+        PAR
+          --{{{  think
+          SEQ
+            WHILE position < last
+              SEQ
+                think (piece, position, c, s, position >= (number - 1), likely)
+                IF
+                  position > 0
+                    SEQ
+                      stopped ? stop           -- from the piece before
+                      IF
+                        stop
+                          last := position
+                        TRUE
+                          SKIP
+                  TRUE
+                    SKIP
+                next.position (c, s)
+                position := position + 1
+                IF
+                  position < number
+                    piece := given[position]
+                  TRUE
+                    choose (likely, tenths, seed, piece)
+                IF
+                  piece = piece.start
+                    last := position
+                  TRUE
+                    SKIP
+                IF
+                  position < last
+                    show ! piece
+                  TRUE
+                    SKIP
+            show ! -1
+          --}}}
+          --{{{  screen and keyboard, while the workers are busy with the next piece
+          [80]BYTE word :
+          INT column, length, before, now :
+          BYTE key, result :
+          SEQ
+            column := 0
+            length := 0
+            before := piece.start
+            show ? now
+            WHILE now >= 0
+              SEQ
+                write.piece (before, now, column, word, length)
+                before := now
+                so.pollkey (fs, ts, key, result)
+                IF
+                  result = spr.ok
+                    pressed (key)
+                  TRUE
+                    SKIP
+                stopped ! result = spr.ok
+                show ? now
+            end.word (column, word, length)
+          --}}}
+        clock ? now
+        so.write.nl (fs, ts)
+        so.write.nl (fs, ts)
+        --{{{  how fast
+        now := now MINUS from
+        rate := (position * (10 * ticks)) / now
+        so.write.string (fs, ts, "[")
+        so.write.int (fs, ts, position, 0)
+        so.write.string (fs, ts, " pieces, ")
+        so.write.int (fs, ts, rate / 10, 0)
+        so.write.string (fs, ts, ".")
+        so.write.int (fs, ts, rate \ 10, 0)
+        so.write.string.nl (fs, ts, " per second]")
+        so.write.nl (fs, ts)
+        --}}}
+    :
+    --}}}
+
+    PRI PAR
+      PAR
+        post.office (post)
+        answers.in (wanted, in, rows)
+      BOOL ok, running :
+      INT tenths, seed :
+      SEQ
+        read.words ("tok512.bin", ok)
+        IF
+          ok
+            SEQ
+              so.write.string (fs, ts, "Loading the model ")
+              read.model ("stories.bin", words, look.norm, think.norm, last.norm, ok)
+              so.write.nl (fs, ts)
+          TRUE
+            SKIP
+        running := ok
+        IF
+          ok
+            SEQ
+              so.write.nl (fs, ts)
+              help ()
+          TRUE
+            so.write.string.nl (fs, ts, "STORIES.BIN or TOK512.BIN is missing or is another model, see README.md")
+        tenths := 10
+        WHILE running
+          [256]BYTE line :
+          INT length :
+          SEQ
+            read.line (line, length)
+            so.write.nl (fs, ts)
+            IF
+              (length >= 2) AND ((line[0] = '/') AND (line[1] = 'q'))
+                running := FALSE
+              (length >= 2) AND ((line[0] = '/') AND (line[1] = 't'))
+                --{{{  courage
+                INT value :
+                SEQ
+                  value := 0
+                  SEQ i = 2 FOR length - 2
+                    IF
+                      ((line[i] >= '0') AND (line[i] <= '9')) AND (value < 100)
+                        value := (value * 10) + ((INT line[i]) - (INT '0'))
+                      TRUE
+                        SKIP
+                  IF
+                    value > 20
+                      value := 20
+                    TRUE
+                      SKIP
+                  tenths := value
+                --}}}
+              TRUE
+                [longest]INT pieces :
+                INT number, now :
+                SEQ
+                  clock ? now
+                  seed := now
+                  to.pieces ([line FROM 0 FOR length], pieces, number)
+                  so.write.nl (fs, ts)
+                  tell (pieces, number, tenths, seed)
+        tb.exit ()
+  :
+  --}}}
+
+  [tb.max][n.size]INT net :
+  [4]BOOL child :
+  [4]INT in.at, out.at :
+  INT found :
+  BOOL ok :
+  SEQ
+    tb.exit.start ()
+    tb.escape.start ()
+    so.write.string.nl (fs, ts, "TRANSPUTER NANO-LLM")
+    --{{{  load WORKER.OCC into the network
+    [64 * 1024]BYTE buffer :
+    tb.start (fs, ts, "nanollm.rsc", buffer, net, found, child, in.at, out.at, ok)
+    --}}}
+    IF
+      ok AND ((places.for (found - 1) * (found - 1)) < shortest)
+        so.write.string.nl (fs, ts, "The model needs at least 14 transputers")
+      ok
+        [tb.max]INT ranks, sizes :
+        [4]INT kid.rank, down.at, up.at :
+        INT kids :
+        SEQ
+          split.tree ([net FROM 0 FOR found], ranks, sizes)
+          find.kids ([net FROM 0 FOR found], 0, ranks, kids, kid.rank, down.at, up.at)
+          [4]CHAN OF ANSWERS up RETYPES up.at :
+          [4]CHAN OF ORDERS down RETYPES down.at :
+          play (up, down, kids, kid.rank, found - 1, places.for (found - 1))
+      TRUE
+        SKIP
+    tb.exit ()
+:

@@ -1,0 +1,136 @@
+-- WORKER.OCC - runs in all transputers but the root, how many there are ever
+--
+-- The workers paint the novice at the start, and then all rooms of a level ahead. Every one
+-- keeps its lines, so a new room only has to come over the links.
+-- The loader of TBLIB fills in the parameters, see TBLOAD.INC
+
+#INCLUDE "protocol.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF ORDERS from.parent, CHAN OF REPORTS to.parent,
+             [4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  #INCLUDE "noise.inc"
+  #INCLUDE "joints.inc"
+  #INCLUDE "pose.inc"
+  #INCLUDE "paint.inc"
+
+  VAL workers IS found - 1 :
+  CHAN OF REPORTS done :
+  [4]BOOL child :
+  SEQ
+    --{{{  who are the children?
+    SEQ i = 0 FOR 4
+      child[i] := FALSE
+    SEQ i = 1 FOR workers
+      IF
+        net[i][n.parent] = id
+          child[net[i][n.link]] := TRUE
+        TRUE
+          SKIP
+    --}}}
+    PRI PAR
+      --{{{  reports go up
+      [world.x]BYTE line :
+      [pose.bytes]BYTE bytes :
+      [4]INT box :
+      INT n, number :
+      WHILE TRUE
+        ALT
+          ALT i = 0 FOR 4
+            child[i] & from.child[i] ? CASE
+              r.line; number; line
+                to.parent ! r.line; number; line
+              r.pose; number; box; n::bytes
+                to.parent ! r.pose; number; box; n::bytes
+          done ? CASE
+            r.line; number; line
+              to.parent ! r.line; number; line
+            r.pose; number; box; n::bytes
+              to.parent ! r.pose; number; box; n::bytes
+      --}}}
+      --{{{  paint
+      VAL kept IS 160 :                      -- lines painted ahead, some have only 128 KB
+      VAL mine IS ((lines - id) + workers) / workers :       -- of each room
+      [kept][world.x]BYTE store :
+      INT ready, ahead :                     -- lines in store, how many there will be
+      INT room.x :                           -- rooms side by side
+      SEQ
+        start.noise ()
+        ready := 0
+        ahead := 0
+        torch.room := -1
+        WHILE TRUE
+          PRI ALT
+            from.parent ? CASE
+              o.poses
+                --{{{  the novice
+                [pose.bytes]BYTE bytes :
+                [4]INT box :
+                INT n, number :
+                SEQ
+                  SEQ i = 0 FOR 4
+                    IF
+                      child[i]
+                        to.child[i] ! o.poses
+                      TRUE
+                        SKIP
+                  number := id - 1
+                  WHILE number < (SIZE joint)
+                    SEQ
+                      paint.pose (number, box, n, bytes)
+                      done ! r.pose; number; box; n::bytes
+                      number := number + workers
+                --}}}
+              o.map; map.w; map.h; map
+                --{{{  a new level
+                SEQ
+                  SEQ i = 0 FOR 4
+                    IF
+                      child[i]
+                        to.child[i] ! o.map; map.w; map.h; map
+                      TRUE
+                        SKIP
+                  torch.room := -1
+                  room.x := map.w / cols
+                  ready := 0
+                  ahead := (room.x * (map.h / rows)) * mine
+                  IF
+                    ahead > kept
+                      ahead := kept
+                    TRUE
+                      SKIP
+                --}}}
+              INT rx, ry :
+              o.room; rx; ry
+                --{{{  a room is needed now
+                [world.x]BYTE line :
+                SEQ
+                  SEQ i = 0 FOR 4
+                    IF
+                      child[i]
+                        to.child[i] ! o.room; rx; ry
+                      TRUE
+                        SKIP
+                  SEQ k = 0 FOR mine
+                    VAL number IS (id - 1) + (k * workers) :
+                    VAL at IS (((ry * room.x) + rx) * mine) + k :
+                    IF
+                      at < ready
+                        done ! r.line; number; store[at]
+                      TRUE
+                        SEQ
+                          paint.line (rx, ry, number, line)
+                          done ! r.line; number; line
+                --}}}
+            (ready < ahead) & SKIP
+              --{{{  one more line ahead
+              INT room :
+              SEQ
+                room := ready / mine
+                paint.line (room \ room.x, room / room.x, (id - 1) + ((ready \ mine) * workers), store[ready])
+                ready := ready + 1
+              --}}}
+      --}}}
+:

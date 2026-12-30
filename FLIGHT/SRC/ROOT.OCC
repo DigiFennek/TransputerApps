@@ -1,0 +1,55 @@
+-- ROOT.OCC - the transputer at the PC: loads the others, then flight model, cockpit,
+-- display
+
+#INCLUDE "graphics.inc"
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+#INCLUDE "tbnet.inc"
+
+PROC flight.root (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #USE "xlink.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "tbload.inc"
+  #INCLUDE "tbstart.inc"
+  #INCLUDE "tbtiles.inc"
+  #INCLUDE "maths.inc"
+  #INCLUDE "world.inc"
+  #INCLUDE "flyer.inc"
+  #INCLUDE "cockpit.inc"
+  #INCLUDE "tbmenu.inc"
+  #INCLUDE "menu.inc"
+  #INCLUDE "pilot.inc"
+  #INCLUDE "display.inc"
+
+  [4]BOOL child :
+  [4]INT in.at, out.at :
+  INT found :
+  BOOL ok :
+  SEQ
+    so.write.string.nl (fs, ts, "TRANSPUTER FLIGHT")
+    --{{{  load WORKER.OCC into the network
+    [tb.max][n.size]INT net :
+    [64 * 1024]BYTE buffer :
+    tb.start (fs, ts, "flight.rsc", buffer, net, found, child, in.at, out.at, ok)
+    --}}}
+    IF
+      ok AND (found < 4)
+        SEQ
+          so.write.string.nl (fs, ts, "The scenery needs at least 4 transputers")
+          so.exit (fs, ts, sps.failure)
+      ok
+        [4]CHAN OF UP from.child RETYPES in.at :
+        [4]CHAN OF DOWN to.child RETYPES out.at :
+        CHAN OF PICTURES pictures :
+        CHAN OF ORDERS keys :
+        PAR
+          pilot (keys, pictures, from.child, to.child, child, found - 1)
+          pc.display (fs, ts, pictures, keys)
+      TRUE
+        so.exit (fs, ts, sps.failure)
+:

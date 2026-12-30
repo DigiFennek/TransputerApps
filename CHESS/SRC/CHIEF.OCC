@@ -1,0 +1,46 @@
+-- CHIEF.OCC - the transputer next to the root: the game and the distribution of the search
+--
+-- Only if there are enough transputers, otherwise the root does it. The loader of TBLIB
+-- fills in the parameters, see TBLOAD.INC
+
+#INCLUDE "protocol.inc"
+#INCLUDE "tbnet.inc"
+
+PROC chief (CHAN OF PACKET from.parent, to.parent,
+            [4]CHAN OF PACKET in, out,
+            VAL INT id, found, VAL [][n.size]INT net)
+
+  VAL places IS 200 :
+
+  #INCLUDE "panel.inc"
+  #INCLUDE "tbmenu.inc"
+  #INCLUDE "router.inc"
+  #INCLUDE "game.inc"
+  #INCLUDE "keys.inc"
+
+  --{{{  PROC postman
+  PROC postman (CHAN OF PACKET in, CHAN OF ANSWER results, CHAN OF INT keys)
+    [packet.size]INT packet :
+    INT route, size :
+    WHILE TRUE
+      SEQ
+        in ? route; size::packet
+        IF
+          packet[0] = k.key
+            keys ! packet[1]
+          TRUE
+            results ! [packet FROM 0 FOR res.size]
+  :
+  --}}}
+
+  CHAN OF PACKET to.net, from.net :
+  CHAN OF ANSWER results :
+  CHAN OF INT new.keys, request, letter, keys :
+  PRI PAR
+    router (net[id], in, out, to.net, from.net)
+    PAR
+      postman (from.net, results, new.keys)
+      key.buffer (new.keys, request, letter)
+      key.postman (request, letter, keys)
+      game (net, id, keys, results, to.net)
+:

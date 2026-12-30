@@ -1,0 +1,105 @@
+-- TBPOST.OCC - 300 stars fly over the screen, 640 x 480
+--
+-- Shows tb.screen.post and tb.screen.answers of TBVESA.INC: many small parts of a picture
+-- without a wait for the PC after each of them
+
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+
+PROC demo.post (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+
+  VAL most.wide IS 640 :
+  VAL band IS 20 :                   -- lines that are made black at once
+  VAL ticks.per.second IS 15625 :
+
+  --{{{  PROC stars
+  PROC stars ()
+    VAL many IS 300 :
+    [many]INT x, y, speed :
+    [most.wide * band]BYTE black :
+    INT seed, frames, start, now :
+    BYTE key, result :
+    BOOL running :
+    CHAN OF BOOL posted :
+    TIMER clock :
+    --{{{  PROC random
+    PROC random (VAL INT n, INT result)
+      SEQ
+        seed := (seed TIMES 1103515245) PLUS 12345
+        result := ((seed >> 16) /\ #7FFF) \ n
+    :
+    --}}}
+    SEQ
+      --{{{  a black sky
+      SEQ i = 0 FOR SIZE black
+        black[i] := 0(BYTE)
+      SEQ row = 0 FOR tb.high / band
+        tb.screen.area (0, row * band, tb.wide, [black FROM 0 FOR tb.wide * band])
+      --}}}
+      clock ? seed
+      SEQ i = 0 FOR many
+        SEQ
+          random (tb.wide - 8, x[i])
+          random (tb.high, y[i])
+          random (4, speed[i])
+          speed[i] := speed[i] + 1
+      frames := 0
+      clock ? start
+      running := TRUE
+      WHILE running
+        SEQ
+          PAR
+            tb.screen.answers (posted)       -- it reads the answers of the PC
+            SEQ
+              SEQ i = 0 FOR many
+                -- a small line: the star, and behind it black where it was before
+                [6]BYTE dots :
+                SEQ
+                  SEQ k = 0 FOR SIZE dots
+                    dots[k] := 0(BYTE)
+                  dots[speed[i]] := BYTE speed[i]
+                  tb.screen.post (posted, x[i], y[i], [dots FROM 0 FOR speed[i] + 1])
+                  x[i] := x[i] + speed[i]
+                  IF
+                    x[i] >= (tb.wide - (SIZE dots))
+                      SEQ
+                        tb.screen.post (posted, x[i], y[i], [black FROM 0 FOR 1])
+                        x[i] := 0
+                        random (tb.high, y[i])
+                    TRUE
+                      SKIP
+              posted ! FALSE                 -- that was all, now wait for the last answers
+          frames := frames + 1
+          so.pollkey (fs, ts, key, result)   -- only now, fs and ts are free again
+          running := result <> spr.ok
+      clock ? now
+      tb.clean ()
+      so.write.int (fs, ts, frames * many, 0)
+      so.write.string (fs, ts, " stars sent in ")
+      so.write.int (fs, ts, (now MINUS start) / ticks.per.second, 0)
+      so.write.string.nl (fs, ts, " seconds")
+  :
+  --}}}
+
+  BOOL ok :
+  SEQ
+    tb.exit.start ()
+    so.write.string.nl (fs, ts, "TBPOST - stars, any key quits")
+    tb.screen.open (640, 480, ok)
+    IF
+      ok
+        SKIP
+      TRUE
+        tb.screen.open (320, 200, ok)        -- no VESA BIOS, every VGA can do this
+    tb.colour (0, [0, 0, 0])
+    SEQ i = 1 FOR 4
+      tb.colour (i, [10 + (i * 13), 10 + (i * 13), 11 + (i * 13)])     -- the fast ones are bright
+    stars ()
+    tb.exit ()
+:

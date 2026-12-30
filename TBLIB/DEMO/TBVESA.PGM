@@ -1,0 +1,22 @@
+-- TBVESA.PGM - only the root transputer. The program needs no others
+
+VAL K IS 1024 :
+
+NODE root :
+ARC hostlink :
+
+NETWORK box
+  DO
+    SET root (type, memsize := "T800", 1024 * K)
+    CONNECT root[link][0] TO HOST WITH hostlink
+:
+
+#INCLUDE "hostio.inc"
+#USE "tbvesa.c8h"
+
+CONFIG
+  CHAN OF SP fs, ts :
+  PLACE fs, ts ON hostlink :
+  PROCESSOR root
+    demo.vesa (fs, ts)
+:

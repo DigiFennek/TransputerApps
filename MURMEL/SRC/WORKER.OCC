@@ -1,0 +1,207 @@
+-- WORKER.OCC - runs in all transputers but the root, how many there are ever
+--
+-- The loader of TBLIB fills in the parameters, see TBLOAD.INC
+
+#INCLUDE "protocol.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF DOWN from.parent, CHAN OF UP to.parent,
+             [4]CHAN OF UP from.child, [4]CHAN OF DOWN to.child,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  #INCLUDE "palette.inc"
+  #INCLUDE "nearest.inc"
+  #INCLUDE "mix.inc"
+  #INCLUDE "noise.inc"
+  #INCLUDE "stone.inc"
+  #INCLUDE "mirror.inc"
+
+  VAL me IS id - 1 :
+  VAL workers IS found - 1 :
+  CHAN OF DOWN for.ball, for.cells, order :
+  CHAN OF BOOL ask :                 -- TRUE: I wait, FALSE: only if there is something
+  CHAN OF UP own.ball, own.cells :
+  [4]BOOL child :
+  [fine.size]BYTE fine :
+  SEQ
+    --{{{  who are the children?
+    SEQ i = 0 FOR 4
+      child[i] := FALSE
+    SEQ i = 1 FOR found - 1
+      IF
+        net[i][n.parent] = id
+          child[net[i][n.link]] := TRUE
+        TRUE
+          SKIP
+    --}}}
+    make.noise ()
+    make.fine (fine)
+    VAL [fine.size]BYTE table IS fine :
+    PRI PAR
+      PAR
+        --{{{  orders go down the tree
+        [level.words]INT words :
+        INT size :
+        WHILE TRUE
+          SEQ
+            from.parent ? size::words
+            -- the children first: as soon as the own ball begins to work, it lets nobody else
+            -- in for two milliseconds, and that would add up from one to the next
+            PAR i = 0 FOR 4
+              IF
+                child[i]
+                  to.child[i] ! size::words
+                TRUE
+                  SKIP
+            for.ball ! size::words
+            IF
+              words[0] = d.ball
+                SKIP
+              TRUE
+                for.cells ! size::words
+        --}}}
+        --{{{  the ball: at high priority, the game waits for it
+        [map.size]INT map :
+        [level.words]INT words :
+        [most.up]BYTE out :
+        INT size, length :
+        WHILE TRUE
+          SEQ
+            for.ball ? size::words
+            CASE words[0]
+              d.level
+                map := [words FROM 2 FOR map.size]
+              d.cell
+                map[words[1]] := words[2]
+              ELSE
+                SEQ
+                  paint.ball (map, table, [words FROM 0 FOR ball.words], me, workers, out, length)
+                  own.ball ! u.ball; me; length::out
+        --}}}
+        --{{{  orders for the painter wait here, a new level comes before all others
+        VAL room IS 48 :
+        [level.words]INT words, level :
+        [room][cell.words]INT queue :
+        INT size, first, number :
+        BOOL fresh, wait, asked :
+        SEQ
+          first := 0
+          number := 0
+          fresh := FALSE
+          asked := FALSE
+          wait := FALSE
+          WHILE TRUE
+            SEQ
+              ALT
+                (number < room) & for.cells ? size::words
+                  IF
+                    words[0] = d.level
+                      SEQ
+                        level := words
+                        fresh := TRUE
+                        number := 0
+                    TRUE
+                      SEQ
+                        queue[(first + number) \ room] := [words FROM 0 FOR cell.words]
+                        number := number + 1
+                ask ? wait
+                  asked := TRUE
+              IF
+                NOT asked
+                  SKIP
+                fresh
+                  SEQ
+                    order ! level.words::level
+                    fresh := FALSE
+                    asked := FALSE
+                number > 0
+                  SEQ
+                    order ! cell.words::queue[first]
+                    first := (first + 1) \ room
+                    number := number - 1
+                    asked := FALSE
+                wait
+                  SKIP
+                TRUE
+                  SEQ
+                    order ! 0::level
+                    asked := FALSE
+        --}}}
+        --{{{  answers go up the tree
+        [most.up]BYTE bytes :
+        INT kind, number, size :
+        WHILE TRUE
+          SEQ
+            PRI ALT
+              own.ball ? kind; number; size::bytes
+                SKIP
+              ALT i = 0 FOR 4
+                child[i] & from.child[i] ? kind; number; size::bytes
+                  SKIP
+              own.cells ? kind; number; size::bytes
+                SKIP
+            to.parent ! kind; number; size::bytes
+        --}}}
+      --{{{  the painter
+      [map.size]INT map :
+      [level.words]INT words :
+      [tile.words]INT tile :
+      [tile.size]BYTE pixels RETYPES tile :
+      INT size, serial, next, rays :
+      SEQ
+        --{{{  first my part of the table for the root
+        [256]BYTE line :
+        INT n :
+        SEQ
+          n := me
+          WHILE n < mix.rows
+            SEQ
+              mix.row (table, n, line)
+              own.cells ! u.mix; n; 256::line
+              n := n + workers
+        --}}}
+        rays := 8                            -- nothing to do
+        next := 0
+        serial := 0
+        WHILE TRUE
+          SEQ
+            ask ! rays > 4
+            order ? size::words
+            IF
+              size = 0
+                --{{{  the next of my tiles. All of them with 1 ray, then with 4, then with 16
+                IF
+                  next < tiles
+                    SEQ
+                      paint.tile (map, table, next, rays, pixels)
+                      own.cells ! serial; next; tile.size::pixels
+                      next := next + workers
+                  TRUE
+                    SEQ
+                      next := me
+                      rays := rays + rays
+                --}}}
+              words[0] = d.level
+                SEQ
+                  serial := words[1]
+                  map := [words FROM 2 FOR map.size]
+                  next := me
+                  rays := 1
+              TRUE
+                --{{{  a cell has changed: my part of it, at once
+                VAL place IS words[1] :
+                VAL number IS ((((place / row) - 1) * field.x) + (place \ row)) - 1 :
+                VAL first IS number * per.cell :
+                VAL mine IS first + ((((me - first) \ workers) + workers) \ workers) :
+                INT t :
+                SEQ
+                  map[place] := words[2]
+                  t := mine
+                  WHILE t < (first + per.cell)
+                    SEQ
+                      paint.tile (map, table, t, words[3], pixels)
+                      own.cells ! serial; t + #10000; tile.size::pixels
+                      t := t + workers
+                --}}}
+      --}}}
+:

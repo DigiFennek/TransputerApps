@@ -1,0 +1,46 @@
+-- ROOT.OCC - the transputer at the PC: loads the others, then game, display and keyboard
+
+#INCLUDE "protocol.inc"
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+#INCLUDE "tbnet.inc"
+
+PROC chip.root (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #USE "xlink.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "tbload.inc"
+  #INCLUDE "tbstart.inc"
+  #INCLUDE "palette.inc"
+  #INCLUDE "pictures.inc"
+  #INCLUDE "collect.inc"
+  #INCLUDE "game.inc"
+
+  [4]BOOL child :
+  [4]INT in.at, out.at :
+  BOOL ok :
+  SEQ
+    so.write.string.nl (fs, ts, "TRANSPUTER CHIPMAN")
+    --{{{  load WORKER.OCC into the network
+    [tb.max][n.size]INT net :
+    [64 * 1024]BYTE buffer :
+    INT found :
+    tb.start (fs, ts, "chipman.rsc", buffer, net, found, child, in.at, out.at, ok)
+    --}}}
+    IF
+      ok
+        [4]CHAN OF REPORTS from.child RETYPES in.at :
+        [4]CHAN OF ORDERS to.child RETYPES out.at :
+        CHAN OF INT want.line, want.ways :
+        CHAN OF LINES lines :
+        CHAN OF WAYS ways :
+        PAR
+          collector (from.child, child, want.line, lines, want.ways, ways)
+          game (fs, ts, to.child, child, want.line, lines, want.ways, ways)
+      TRUE
+        so.exit (fs, ts, sps.failure)
+:

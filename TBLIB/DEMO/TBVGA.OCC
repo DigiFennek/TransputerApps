@@ -1,0 +1,67 @@
+-- TBVGA.OCC - a colour wheel turns, but the picture is only sent once
+--
+-- Shows TBVGA.INC: tb.interrupt for the mode, tb.port for the VGA registers and tb.colour.
+-- The simplest way to the screen. For other sizes see TBVESA.OCC
+
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+
+PROC demo.vga (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbvga.inc"
+
+  VAL wide  IS 320 :
+  VAL high  IS 200 :
+  VAL video IS #10(INT16) :
+  VAL crtc  IS #3D4(INT16) :
+  VAL colours IS 64 :
+
+  --{{{  PROC shade
+  PROC shade (VAL INT n, INT level)
+    -- 0 .. 63 and back, n goes round after 64
+    SEQ
+      level := (n /\ 63) * 2
+      IF
+        level > 63
+          level := 127 - level
+        TRUE
+          SKIP
+  :
+  --}}}
+  [wide]BYTE line :
+  INT turn, red, green, blue, written :
+  BYTE key, result :
+  BOOL running :
+  SEQ
+    tb.exit.start ()
+    so.write.string.nl (fs, ts, "TBVGA - any key quits")
+    tb.exit.text (tb.exit.own)                 -- for tb.exit at the end
+    tb.interrupt (video, #0013, 0, 0, 0)       -- 320 x 200, 256 colours
+    tb.port (crtc, #11, #0E)                   -- the registers 0 to 7 can be written now
+    --{{{  the picture: rings, line by line into the memory of the VGA at A000:0000
+    SEQ y = 0 FOR high
+      SEQ
+        SEQ x = 0 FOR wide
+          VAL dx IS x - (wide / 2) :
+          VAL dy IS y - (high / 2) :
+          line[x] := BYTE ((((dx * dx) + (dy * dy)) >> 6) /\ (colours - 1))
+        dos.send.block (fs, ts, #A0000000(INT32) + (INT32 (y * wide)), line, written, result)
+    --}}}
+    turn := 0
+    running := TRUE
+    WHILE running
+      SEQ
+        SEQ i = 0 FOR colours
+          SEQ
+            shade (i + turn, red)
+            shade ((i + turn) + 21, green)
+            shade ((i + turn) + 42, blue)
+            tb.colour (i, [red, green, blue])
+        turn := turn + 1
+        so.pollkey (fs, ts, key, result)
+        running := result <> spr.ok
+    tb.exit ()
+:

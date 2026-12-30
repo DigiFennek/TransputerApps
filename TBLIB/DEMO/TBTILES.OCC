@@ -1,0 +1,119 @@
+-- TBTILES.OCC - all transputers paint a moving picture together
+--
+-- Shows TBTILES.INC: how to cut a picture for any number of workers. And how to win time:
+-- while the PC gets one picture, the workers already paint the next one
+
+#INCLUDE "tiles.inc"
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+#INCLUDE "tbnet.inc"
+
+PROC demo.tiles (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #USE "xlink.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "tbload.inc"
+  #INCLUDE "tbstart.inc"
+  #INCLUDE "tbtiles.inc"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+
+  VAL ticks.per.second IS 15625 :
+  [tb.max][n.size]INT net :
+  [32 * 1024]BYTE buffer :
+  [4]BOOL child :
+  [4]INT in.at, out.at :
+  INT found :
+  BOOL ok :
+
+  --{{{  PROC palette
+  PROC palette ()
+    -- a ring of colours: red, green and blue are waves, each one third later
+    INT FUNCTION wave (VAL INT n)
+      INT a :
+      VALOF
+        SEQ
+          a := n /\ 255
+          IF
+            a > 127
+              a := 255 - a
+            TRUE
+              SKIP
+        RESULT a >> 1
+    :
+    SEQ i = 0 FOR 256
+      tb.colour (i, [wave (i), wave (i + 85), wave (i + 170)])
+  :
+  --}}}
+  --{{{  PROC animate
+  PROC animate ([4]CHAN OF TILE from.child, [4]CHAN OF TIME to.child)
+    [2][across * high]BYTE picture :
+    INT lines, tiles, frame, start, now :
+    BYTE key, result :
+    BOOL running :
+    TIMER clock :
+    SEQ
+      tb.cut (high, max.lines, found - 1, lines, tiles)
+      palette ()
+      SEQ i = 0 FOR across * high
+        picture[1][i] := 0(BYTE)
+      frame := 0
+      running := TRUE
+      clock ? start
+      WHILE running
+        SEQ
+          VAL new IS frame /\ 1 :
+          [across * high]BYTE next IS picture[new] :
+          [across * high]BYTE shown IS picture[1 - new] :
+          PAR
+            --{{{  the workers paint the next picture
+            [max.tile]BYTE tile :
+            INT n, length :
+            SEQ
+              clock ? now
+              PAR i = 0 FOR 4
+                IF
+                  child[i]
+                    to.child[i] ! ((now MINUS start) / 125) * 8
+                  TRUE
+                    SKIP
+              SEQ t = 0 FOR tiles
+                SEQ
+                  ALT i = 0 FOR 4
+                    child[i] & from.child[i] ? n; length::tile
+                      SKIP
+                  -- the last tile can be smaller
+                  [next FROM n * (lines * across) FOR length] := [tile FROM 0 FOR length]
+            --}}}
+            tb.screen.area (0, 0, across, shown)
+          frame := frame + 1
+          so.pollkey (fs, ts, key, result)
+          running := result <> spr.ok
+      clock ? now
+      tb.clean ()
+      so.write.int (fs, ts, tiles, 0)
+      so.write.string (fs, ts, " tiles, ")
+      so.write.int (fs, ts, (frame * 10) / (((now MINUS start) / (ticks.per.second / 10)) + 1), 0)
+      so.write.string.nl (fs, ts, " pictures per second")
+  :
+  --}}}
+  SEQ
+    tb.exit.start ()
+    so.write.string.nl (fs, ts, "TBTILES - any key quits")
+    tb.start (fs, ts, "tbtiles.rsc", buffer, net, found, child, in.at, out.at, ok)
+    IF
+      ok
+        [4]CHAN OF TILE from.child RETYPES in.at :
+        [4]CHAN OF TIME to.child RETYPES out.at :
+        SEQ
+          tb.screen.open (across, high, ok)
+          animate (from.child, to.child)
+          tb.exit ()
+      TRUE
+        so.exit (fs, ts, sps.failure)
+:

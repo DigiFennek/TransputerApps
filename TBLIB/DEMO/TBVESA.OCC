@@ -1,0 +1,132 @@
+-- TBVESA.OCC - shows which sizes the VESA BIOS of the PC has, then a test picture
+--
+-- Shows TBVESA.INC: tb.screen.mode, open, area and close. Formerly VESATEST
+
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+
+PROC demo.vesa (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+
+  VAL sizes IS [[320, 200], [640, 400], [640, 480], [800, 600], [1024, 768], [1280, 1024]] :
+  VAL most.wide IS 1280 :
+  VAL band IS 8 :                              -- lines that are sent at once
+  VAL ticks.per.second IS 15625 :
+  -- colours: 0 .. 239 a ramp, then
+  VAL c.black IS 240 :
+  VAL c.white IS 241 :
+
+  --{{{  PROC number
+  PROC number (VAL INT value, wide)
+    so.write.int (fs, ts, value, wide)
+  :
+  --}}}
+  --{{{  PROC paint
+  PROC paint ([]BYTE line, VAL INT first, y)
+    -- pixels of the test picture: rings, a frame of one pixel and a cross
+    VAL dy IS y - (tb.high / 2) :
+    SEQ i = 0 FOR SIZE line
+      VAL x IS first + i :
+      VAL dx IS x - (tb.wide / 2) :
+      IF
+        ((x = 0) OR (x = (tb.wide - 1))) OR ((y = 0) OR (y = (tb.high - 1)))
+          line[i] := BYTE c.white
+        (dx = 0) OR (dy = 0)
+          line[i] := BYTE c.black
+        TRUE
+          line[i] := BYTE ((((dx * dx) + (dy * dy)) >> 7) \ 240)
+  :
+  --}}}
+  --{{{  PROC palette
+  PROC palette ()
+    SEQ
+      SEQ i = 0 FOR 240
+        VAL up IS (i \ 80) :
+        VAL a IS (up * 63) / 80 :
+        VAL b IS 63 - a :
+        CASE i / 80
+          0
+            tb.colour (i, [b, a, 20])
+          1
+            tb.colour (i, [20, b, a])
+          ELSE
+            tb.colour (i, [a, 20, b])
+      tb.colour (c.black, [0, 0, 0])
+      tb.colour (c.white, [63, 63, 63])
+  :
+  --}}}
+
+  [band * most.wide]BYTE lines :
+  BYTE key, result :
+  INT choice, mode, start, stop, sending :
+  BOOL ok :
+  TIMER clock :
+  SEQ
+    tb.exit.start ()
+    so.write.string.nl (fs, ts, "TBVESA")
+    so.write.string.nl (fs, ts, "")
+    --{{{  what can the card do?
+    SEQ i = 0 FOR SIZE sizes
+      SEQ
+        number (i + 1, 3)
+        number (sizes[i][0], 7)
+        so.write.string (fs, ts, " x")
+        number (sizes[i][1], 5)
+        tb.screen.mode (sizes[i][0], sizes[i][1], mode, ok)
+        IF
+          ok
+            SEQ
+              so.write.string (fs, ts, "   window KB")
+              number (tb.window / 1024, 3)
+              so.write.string (fs, ts, "   step KB")
+              number (tb.window / (tb.window.step * 1024), 3)
+              so.write.string (fs, ts, "   bytes per line")
+              number (tb.pitch, 5)
+              so.write.string.nl (fs, ts, "")
+          TRUE
+            so.write.string.nl (fs, ts, "   not available")
+    so.write.string.nl (fs, ts, "")
+    so.write.string.nl (fs, ts, "Which one? 1 .. 6. In the picture any key quits")
+    --}}}
+    so.getkey (fs, ts, key, result)
+    choice := (INT key) - (INT '1')
+    IF
+      (choice < 0) OR (choice >= (SIZE sizes))
+        ok := FALSE
+      TRUE
+        tb.screen.open (sizes[choice][0], sizes[choice][1], ok)
+    IF
+      ok
+        SEQ
+          palette ()
+          --{{{  the picture
+          sending := 0
+          SEQ b = 0 FOR tb.high / band
+            VAL n IS tb.wide :
+            VAL top IS b * band :
+            SEQ
+              SEQ j = 0 FOR band
+                paint ([lines FROM j * n FOR n], 0, top + j)
+              clock ? start
+              tb.screen.area (0, top, n, [lines FROM 0 FOR band * n])
+              clock ? stop
+              sending := sending + (stop MINUS start)
+          --}}}
+          so.getkey (fs, ts, key, result)
+          tb.clean ()
+          --{{{  how fast was it?
+          VAL ms IS (sending * 8) / (ticks.per.second / 125) :
+          SEQ
+            so.write.string (fs, ts, "Sending the picture took")
+            number (ms, 6)
+            so.write.string.nl (fs, ts, " milliseconds")
+          --}}}
+      TRUE
+        so.write.string.nl (fs, ts, "Not available")
+    tb.exit ()
+:

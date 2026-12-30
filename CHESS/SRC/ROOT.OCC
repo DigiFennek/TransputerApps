@@ -1,0 +1,205 @@
+-- ROOT.OCC - the transputer at the PC: loads the others, then display and keyboard. In a
+-- small network it also has the game, otherwise CHIEF.OCC
+
+#INCLUDE "protocol.inc"
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+#INCLUDE "tbnet.inc"
+#INCLUDE "finepics.inc"
+
+PROC chess.root (CHAN OF SP fs, ts)
+
+  VAL places IS 200 :
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #USE "xlink.lib"
+  #USE "finepics.t8h"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "tbload.inc"
+  #INCLUDE "tbstart.inc"
+  #INCLUDE "panel.inc"
+  #INCLUDE "router.inc"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+  #INCLUDE "tbmenu.inc"
+  #INCLUDE "screen.inc"
+  #USE "painter.t8h"
+  #INCLUDE "display.inc"
+  #INCLUDE "game.inc"
+  #INCLUDE "keys.inc"
+
+  --{{{  PROC queue
+  PROC queue (CHAN OF PACKET in, CHAN OF INT request, CHAN OF PACKET out)
+    -- everything to be painted can wait here, so the game never waits for the painter
+    VAL room IS 400 :
+    [room][packet.size]INT store :
+    [room]INT size :
+    INT first, last, number, route, any :
+    SEQ
+      first := 0
+      last := 0
+      number := 0
+      WHILE TRUE
+        ALT
+          (number < room) & in ? route; size[last]::store[last]
+            SEQ
+              last := (last + 1) \ room
+              number := number + 1
+          (number > 0) & request ? any
+            SEQ
+              out ! 1; size[first]::store[first]
+              first := (first + 1) \ room
+              number := number - 1
+  :
+  --}}}
+  --{{{  PROC unpack
+  PROC unpack (CHAN OF INT request, CHAN OF PACKET in, CHAN OF SCREEN out)
+    -- unpacks the packets for the painter
+    [packet.size]INT packet :
+    [64]BYTE pieces, marks :
+    [20]BYTE string :
+    INT route, size :
+    WHILE TRUE
+      SEQ
+        request ! 0
+        in ? route; size::packet
+        CASE packet[0]
+          k.pieces
+            SEQ i = 0 FOR 64
+              pieces[i] := BYTE ((packet[1 + (i >> 3)] >> ((i /\ 7) * 4)) /\ 15)
+          k.marks
+            SEQ
+              SEQ i = 0 FOR 64
+                marks[i] := BYTE ((packet[1 + (i >> 2)] >> ((i /\ 3) * 8)) /\ #FF)
+              out ! s.board; pieces; marks
+          k.text
+            SEQ
+              SEQ i = 0 FOR packet[4]
+                string[i] := BYTE ((packet[5 + (i >> 2)] >> ((i /\ 3) * 8)) /\ #FF)
+              out ! s.text; packet[1]; packet[2]; packet[3]; packet[4]::string
+          k.cell
+            out ! s.cell; packet[1]; packet[2]; packet[3]
+          k.scale
+            out ! s.scale; packet[1]
+          k.window
+            out ! s.window; packet[1]
+          k.slide
+            out ! s.slide; packet[1]
+          k.turned
+            out ! s.turned; packet[1]
+          k.line
+            out ! s.line; packet[1]
+          k.quit
+            out ! s.quit
+          ELSE
+            SKIP
+  :
+  --}}}
+  --{{{  PROC postman
+  PROC postman (CHAN OF PACKET in, CHAN OF ANSWER results, CHAN OF PACKET display)
+    [packet.size]INT packet :
+    INT route, size :
+    WHILE TRUE
+      SEQ
+        in ? route; size::packet
+        IF
+          (packet[0] = k.result) OR (packet[0] = k.ready)
+            results ! [packet FROM 0 FOR res.size]
+          TRUE
+            display ! route; size::packet
+  :
+  --}}}
+  --{{{  PROC key.sender
+  PROC key.sender (VAL INT route, CHAN OF INT keys, CHAN OF PACKET out)
+    -- to the game on the other transputer
+    [2]INT packet :
+    WHILE TRUE
+      SEQ
+        keys ? packet[1]
+        packet[0] := k.key
+        out ! route; 2::packet
+  :
+  --}}}
+
+  --{{{  PROC open.screen
+  PROC open.screen (BOOL fine)
+    -- 640 x 480 if the graphics card can do it, 320 x 200 otherwise or for CHESS 320
+    [256]BYTE line :
+    INT length :
+    BYTE result :
+    BOOL ok :
+    SEQ
+      fine := TRUE
+      so.commandline (fs, ts, sp.short.commandline, length, line, result)
+      IF
+        result = spr.ok
+          SEQ i = 0 FOR length
+            IF
+              line[i] = '3'
+                fine := FALSE
+              TRUE
+                SKIP
+        TRUE
+          SKIP
+      tb.exit.start ()
+      IF
+        fine
+          tb.screen.open (640, 480, fine)
+        TRUE
+          SKIP
+      IF
+        fine
+          SKIP
+        TRUE
+          tb.screen.open (320, 200, ok)
+  :
+  --}}}
+
+  [tb.max][n.size]INT net :
+  [4]BOOL child :
+  [4]INT in.at, out.at :
+  INT found, chief :                 -- chief: who has the game, 0: the root itself
+  BOOL ok, fine :
+  SEQ
+    so.write.string.nl (fs, ts, "TRANSPUTER CHESS")
+    --{{{  load WORKER.OCC into the network, and CHIEF.OCC into one transputer
+    [96 * 1024]BYTE buffer :
+    tb.start.two (fs, ts, "chess.rsc", "chief.rsc", 8, 256, chief, buffer,
+                  net, found, child, in.at, out.at, ok)
+    --}}}
+    IF
+      ok
+        SEQ
+          open.screen (fine)
+          [4]CHAN OF PACKET in RETYPES in.at :
+          [4]CHAN OF PACKET out RETYPES out.at :
+          CHAN OF PACKET to.net, from.net, waiting, painting :
+          CHAN OF ANSWER results :
+          CHAN OF INT new.keys, request, letter, keys, next.packet, ask :
+          CHAN OF SCREEN screen :
+          CHAN OF LINES lines :
+          PRI PAR
+            PAR
+              -- these are in a hurry: whoever sends a packet must not wait for the painter
+              router (net[0], in, out, to.net, from.net)
+              postman (from.net, results, waiting)
+              queue (waiting, next.packet, painting)
+            PAR
+              unpack (next.packet, painting, screen)
+              painter (fine, workers.of (found, chief), screen, ask, lines)
+              pc.display (fine, ask, lines, new.keys)
+              IF
+                chief = 0
+                  PAR
+                    key.buffer (new.keys, request, letter)
+                    key.postman (request, letter, keys)
+                    game ([net FROM 0 FOR found], 0, keys, results, to.net)
+                TRUE
+                  key.sender ((1 << 2) \/ net[chief][n.link], new.keys, to.net)
+      TRUE
+        so.exit (fs, ts, sps.failure)
+:

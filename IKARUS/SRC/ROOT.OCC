@@ -1,0 +1,104 @@
+-- ROOT.OCC - the transputer at the PC: loads the others, then the simulator
+
+#INCLUDE "protocol.inc"
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+#INCLUDE "tbnet.inc"
+
+PROC ikarus.root (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #USE "xlink.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "tbload.inc"
+  #INCLUDE "tbstart.inc"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbsound.inc"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbmouse.inc"
+  #INCLUDE "tbesc.inc"
+  #INCLUDE "tbpoint.inc"
+  #INCLUDE "tbmenu.inc"
+
+  VAL testing IS FALSE :             -- TRUE: always the same flight, one tick for each picture
+
+  INT world.shares :                 -- the workers have the scenery in so many parts
+  VAL pool.words IS 19456 :          -- as in DRAW.INC
+  #INCLUDE "sine.inc"
+  #INCLUDE "maths.inc"
+  #INCLUDE "turn.inc"
+  #INCLUDE "chance.inc"
+  #INCLUDE "flyer.inc"
+  #INCLUDE "models.inc"
+  #INCLUDE "status.inc"
+  #INCLUDE "panel.inc"
+  #INCLUDE "world.inc"
+  #INCLUDE "view.inc"
+  #INCLUDE "screen.inc"
+  #INCLUDE "sound.inc"
+  #INCLUDE "items.inc"
+  #INCLUDE "font.inc"
+  #INCLUDE "menu.inc"
+  #INCLUDE "shapes.inc"
+  #INCLUDE "game.inc"
+  #INCLUDE "files.inc"
+
+  [4]BOOL child :
+  [4]INT in.at, out.at :
+  INT workers, problem :
+  BOOL ok :
+  SEQ
+    tb.exit.start ()
+    so.write.string.nl (fs, ts, "IKARUS II - helicopter simulator")
+    --{{{  load WORKER.OCC into the network
+    [tb.max][n.size]INT net :
+    [32 * 1024]BYTE buffer :
+    INT found :
+    SEQ
+      tb.start (fs, ts, "ikarus.rsc", buffer, net, found, child, in.at, out.at, ok)
+      workers := found - 1
+    --}}}
+    IF
+      NOT ok
+        so.exit (fs, ts, sps.failure)
+      TRUE
+        [4]CHAN OF PACKET from.child RETYPES in.at :
+        [4]CHAN OF PACKET to.child RETYPES out.at :
+        SEQ
+          start.settings ()
+          first.file (file.name[0])
+          tb.sound.find (sound.on)
+          tb.interrupt (#10(INT16), #0013, 0, 0, 0)
+          tb.exit.text (tb.exit.screen)
+          tb.mouse.find (wide, high, have.mouse)
+          find.files ()
+          quit := FALSE
+          load := 0
+          problem := e.none
+          WHILE NOT quit
+            SEQ
+              change.world (to.child, child, workers, problem)
+              IF
+                problem <> e.none
+                  quit := TRUE
+                TRUE
+                  CHAN OF FRAME frames :
+                  CHAN OF EVENTS events :
+                  PRI PAR
+                    sender (fs, ts, frames, events)
+                    play (from.child, to.child, child, workers, frames, events)
+          tb.clean ()
+          CASE problem
+            e.none
+              say.goodbye ()
+            e.missing
+              so.write.string.nl (fs, ts, "This file is not here, or there is no .SCN file")
+            e.big
+              so.write.string.nl (fs, ts, "The scenery is too big for so few transputers")
+            ELSE
+              so.write.string.nl (fs, ts, "This file is not a scenery of Ikarus")
+          tb.exit ()
+:

@@ -1,0 +1,105 @@
+-- TBPOINT.OCC - a mouse pointer over a picture
+--
+-- Shows TBPOINT.INC: tb.pointer paints the pointer into a line on its way to the PC. The
+-- picture itself is never changed, so nothing has to be restored when the pointer moves
+
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+
+PROC demo.point (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+  #INCLUDE "tbmouse.inc"
+  #INCLUDE "tbpoint.inc"
+
+  VAL most.wide IS 640 :
+  VAL c.black IS 64 :
+  VAL c.white IS 65 :
+  VAL c.gold  IS 66 :
+  INT x, y, buttons, old.x, old.y, old.buttons :
+  BYTE key, result :
+  BOOL ok, mouse, running :
+
+  --{{{  PROC paint
+  PROC paint ([]BYTE line, VAL INT first, y)
+    -- the pixels of a part of line y. A program can also have them in its memory
+    SEQ i = 0 FOR SIZE line
+      line[i] := BYTE (((first + i) >< y) /\ 63)
+  :
+  --}}}
+  --{{{  PROC send
+  PROC send (VAL INT left, top, wide, high)
+    -- a part of the picture with the pointer. It may go over the right and the lower edge
+    [most.wide]BYTE line :
+    INT n, inside :
+    SEQ
+      n := tb.wide - left
+      IF
+        n > wide
+          n := wide
+        TRUE
+          SKIP
+      inside := c.white
+      IF
+        buttons <> 0
+          inside := c.gold
+        TRUE
+          SKIP
+      VAL size IS n :
+      SEQ j = top FOR high
+        IF
+          j < tb.high
+            SEQ
+              paint ([line FROM 0 FOR size], left, j)
+              tb.pointer ([line FROM 0 FOR size], left, j, x, y, c.black, inside)
+              tb.screen.write (left, j, [line FROM 0 FOR size])
+          TRUE
+            SKIP
+  :
+  --}}}
+  SEQ
+    tb.exit.start ()
+    so.write.string.nl (fs, ts, "TBPOINT - move the mouse, any key quits")
+    tb.screen.open (most.wide, 480, ok)
+    IF
+      ok
+        SKIP
+      TRUE
+        tb.screen.open (320, 200, ok)          -- no VESA BIOS, every VGA can do this
+    SEQ i = 0 FOR 64
+      tb.colour (i, [i / 4, i / 2, 16 + (i / 2)])
+    tb.colour (c.black, [0, 0, 0])
+    tb.colour (c.white, [63, 63, 63])
+    tb.colour (c.gold, [63, 48, 8])
+    tb.mouse.find (tb.wide, tb.high, mouse)
+    x := tb.wide / 2
+    y := tb.high / 2
+    buttons := 0
+    send (0, 0, tb.wide, tb.high)
+    running := TRUE
+    WHILE running
+      SEQ
+        old.x := x
+        old.y := y
+        old.buttons := buttons
+        IF
+          mouse
+            tb.mouse.look (x, y, buttons)
+          TRUE
+            SKIP
+        IF
+          (x <> old.x) OR ((y <> old.y) OR (buttons <> old.buttons))
+            SEQ
+              send (old.x, old.y, tb.arrow.x, tb.arrow.y)        -- without the pointer
+              send (x, y, tb.arrow.x, tb.arrow.y)                -- and here it is now
+          TRUE
+            SKIP
+        so.pollkey (fs, ts, key, result)
+        running := result <> spr.ok
+    tb.clean ()
+    tb.exit ()
+:

@@ -1,0 +1,73 @@
+-- ROOT.OCC - the transputer at the PC: loads the others, then the game
+
+#INCLUDE "protocol.inc"
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+#INCLUDE "tbnet.inc"
+
+PROC dolphin.root (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #USE "xlink.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "tbload.inc"
+  #INCLUDE "tbstart.inc"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+  #INCLUDE "tbsound.inc"
+  #INCLUDE "tbmouse.inc"
+  #INCLUDE "tbmenu.inc"
+  #INCLUDE "tbesc.inc"
+  #INCLUDE "level.inc"
+  #INCLUDE "pictures.inc"
+  #INCLUDE "sine.inc"
+  #INCLUDE "screen.inc"
+  #INCLUDE "colours.inc"
+  #INCLUDE "sound.inc"
+  #INCLUDE "game.inc"
+
+  [4]BOOL child :
+  [4]INT in.at, out.at :
+  BOOL ok :
+  SEQ
+    tb.exit.start ()
+    so.write.string.nl (fs, ts, "TRANSPUTER DOLPHIN, seven levels")
+    --{{{  load WORKER.OCC into the network
+    [tb.max][n.size]INT net :
+    [32 * 1024]BYTE buffer :
+    INT found :
+    tb.start (fs, ts, "dolphin.rsc", buffer, net, found, child, in.at, out.at, ok)
+    --}}}
+    IF
+      ok
+        SEQ
+          so.write.string.nl (fs, ts, "")
+          so.write.string.nl (fs, ts, "  Cursor keys or W A S D: swim   Space: faster")
+          so.write.string.nl (fs, ts, "  Enter: sing. What you sing to may answer")
+          so.write.string.nl (fs, ts, "  Mouse: swim to the pointer   left button: faster   right: sing")
+          so.write.string.nl (fs, ts, "  1 the warm bay   2 the open sea   3 the dark cave   4 the ice")
+          so.write.string.nl (fs, ts, "  5 the sunken city   6 the time travel   7 the machine")
+          so.write.string.nl (fs, ts, "  T pictures per second   M sound   ESC menu and pause")
+          start.sound ()
+          open.screen (ok)
+          IF
+            ok
+              [4]CHAN OF REPORTS from.child RETYPES in.at :
+              [4]CHAN OF ORDERS to.child RETYPES out.at :
+              SEQ
+                game (from.child, to.child, child)
+                tb.clean ()
+                so.write.string.nl (fs, ts, "Back on land.")
+                tb.exit ()
+            TRUE
+              SEQ
+                tb.clean ()
+                so.write.string.nl (fs, ts, "This needs the VESA mode 150 (320 x 200) of DOSBox, machine=svga_s3")
+                so.exit (fs, ts, sps.failure)
+      TRUE
+        so.exit (fs, ts, sps.failure)
+:

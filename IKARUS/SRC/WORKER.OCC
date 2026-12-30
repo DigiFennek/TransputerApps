@@ -1,0 +1,171 @@
+-- WORKER.OCC - runs in all transputers but the root, how many there are ever
+--
+-- It does what the root says, see PROTOCOL.INC: first the geometry of some objects, then its
+-- lines of the picture. The loader of TBLIB fills in the parameters, see TBLOAD.INC
+
+#INCLUDE "protocol.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF PACKET from.parent, to.parent, [4]CHAN OF PACKET from.child, to.child,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  #INCLUDE "sine.inc"
+  #INCLUDE "maths.inc"
+  #INCLUDE "status.inc"
+  #INCLUDE "draw.inc"
+  #INCLUDE "turn.inc"
+  #INCLUDE "geometry.inc"
+  #INCLUDE "cockpit.inc"
+
+  VAL room IS 17 :                   -- packets that may wait for me
+  CHAN OF PACKET in, up :
+  CHAN OF BOOL ask :
+  [4]BOOL child :
+  SEQ
+    --{{{  who are the children?
+    SEQ i = 0 FOR 4
+      child[i] := FALSE
+    SEQ i = 1 FOR found - 1
+      IF
+        net[i][n.parent] = id
+          child[net[i][n.link]] := TRUE
+        TRUE
+          SKIP
+    --}}}
+    PRI PAR
+      PAR
+        --{{{  down the tree, and into the queue
+        [room][packet.max]INT queue :
+        [room]INT length :
+        INT first, waiting :
+        BOOL wanted, any :
+        SEQ
+          first := 0
+          waiting := 0
+          wanted := FALSE
+          WHILE TRUE
+            SEQ
+              ALT
+                (waiting < room) & from.parent ? length[(first + waiting) \ room]::queue[(first + waiting) \ room]
+                  SEQ
+                    VAL at IS (first + waiting) \ room :
+                    VAL [packet.max]INT words IS queue[at] :
+                    VAL size IS length[at] :
+                    PAR i = 0 FOR 4
+                      IF
+                        child[i]
+                          to.child[i] ! size::words
+                        TRUE
+                          SKIP
+                    waiting := waiting + 1
+                ask ? any
+                  wanted := TRUE
+              IF
+                wanted AND (waiting > 0)
+                  SEQ
+                    in ! length[first]::queue[first]
+                    first := (first + 1) \ room
+                    waiting := waiting - 1
+                    wanted := FALSE
+                TRUE
+                  SKIP
+        --}}}
+        --{{{  up the tree
+        [packet.max]INT words :
+        INT size :
+        WHILE TRUE
+          SEQ
+            ALT
+              ALT i = 0 FOR 4
+                child[i] & from.child[i] ? size::words
+                  SKIP
+              up ? size::words
+                SKIP
+            to.parent ! size::words
+        --}}}
+      --{{{  the work
+      [packet.max]INT words :
+      INT size :
+      INT drawing, showing, begin, now : -- time for my lines and for my objects
+      TIMER clock :
+      SEQ
+        start.drawing (id - 1, found - 1)
+        SEQ i = 0 FOR pool.words
+          pool[i] := 0
+        out[0] := u.shapes
+        out.size := 1
+        out.chunk := -1
+        drawing := 0
+        showing := 0
+        WHILE TRUE
+          SEQ
+            ask ! TRUE
+            in ? size::words
+            VAL []INT w IS [words FROM 0 FOR size] :
+            CASE w[0]
+              d.setup
+                SEQ
+                  shares := w[1]
+                  panel.at := w[2]
+                  SEQ i = 0 FOR texture.max
+                    texture[i][1] := 0
+              d.store
+                IF
+                  (w[1] = to.all) OR ((w[1] = (me \ shares)) OR (w[1] = (to.one + me)))
+                    [pool FROM w[2] FOR size - 3] := [w FROM 3 FOR size - 3]
+                  TRUE
+                    SKIP
+              d.texture
+                SEQ
+                  texture[w[1]][0] := pool.base PLUS (w[2] * 4)
+                  texture[w[1]][1] := w[3]
+                  texture[w[1]][2] := w[4]
+              d.view
+                set.view ([w FROM 1 FOR size - 1])
+              d.steps
+                set.steps (w[1], [w FROM 2 FOR size - 2])
+              d.items
+                SEQ
+                  clock ? begin
+                  now := begin
+                  SEQ i = 0 FOR (size - 2) / item.size
+                    VAL object IS w[2 + (i * item.size)] :
+                    IF
+                      (object >> 24) = me
+                        INT before :
+                        SEQ
+                          before := now
+                          show.object (up, w[1] + i, object /\ #FFFFFF, w[3 + (i * item.size)])
+                          clock ? now
+                          IF
+                            out.chunk < 0
+                              SKIP
+                            TRUE
+                              out[out.chunk + 1] := now MINUS before
+                      TRUE
+                        SKIP
+                  showing := showing + (now MINUS begin)
+              d.go
+                SEQ
+                  flush (up)
+                  up ! 4::[u.done, me, showing, 1]
+                  showing := 0
+              d.shapes
+                SEQ
+                  clock ? begin
+                  draw.shapes ([w FROM 1 FOR size - 1])
+                  clock ? now
+                  drawing := drawing + (now MINUS begin)
+              d.panel
+                SEQ
+                  clock ? begin
+                  draw.cockpit (w)
+                  clock ? now
+                  send.runs (up, (w[p.flags] /\ f.all) <> 0)
+                  out[0] := u.shapes
+                  out.size := 1
+                  out.chunk := -1
+                  up ! 4::[u.done, me, drawing + (now MINUS begin), 0]
+                  drawing := 0
+      --}}}
+:

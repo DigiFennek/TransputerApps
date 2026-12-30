@@ -1,0 +1,126 @@
+; ABBEY.LVL - the levels of ABBEY. Change them with any editor, no need to build anything
+;
+; A level begins with the word level and its name. After that every character is one tile.
+; 10 x 3 characters fill the screen, up to 80 x 24 are possible, and up to 100 levels.
+; A hole or a loose floor right above a wall becomes a floor.
+; Missing characters at the end of a line are wall. Lines with ; and empty lines do not count.
+;
+;   =  floor                          .  hole, nothing at all
+;   #  wall                           *  window without a floor
+;   !  floor and a torch              o  floor and a window
+;   i  floor and a pillar             ~  loose floor, falls down
+;   ^  floor with spikes              @  here the novice begins
+;   a  plate, opens all gates A       >  the way out, go there and press up
+;   A  gate. The same with b B .. h H   1 2 3  a guard: weak, good, very good
+;
+; Good to know:
+;   A jump from standing goes over one hole, from the very edge over two.
+;   A jump from running goes over two holes, from near the edge over three.
+;   To climb up: the tile above has to be a hole, and the one next to it a floor.
+;   Falling: one floor is nothing, two floors cost a heart, three are the end.
+;   A guard needs a few floors around him. He never steps on holes, spikes, loose floors.
+;   A gate stays open for seven seconds, for ever if a loose floor falls on its plate.
+
+level The cellar
+#@=!=.=o===!=..==o=~~~=!=.....
+#=o====!==#=i!==^==##=o=!==o=.
+####################>=A==^^=a=
+
+level The gatehouse
+#..*....*....*...*.#
+#=!..=~~=o=b=B==>=##
+##.==!=o==.==i=!=.==
+#.=!==~~==o===.=!=..
+#=o=..=i=!==A==o=!=.
+@=!=..=o=^=!==a=o===
+
+level The kitchen
+#@=!==..==o=..=!=A>#
+####a..=====1=.==###
+##==!=====^^====####
+
+level The cloister
+#@=i=~=i=..=i=~~=i=..=i=~=i=A>
+##=o===o=.==o=^^=o=.==^^o=.=##
+###=!===^^==!==1==!=^^==1==a##
+
+level The well
+#@=!=..=o#
+###=~=.==#
+#o=.===!=#
+#==.=^==.#
+#!=^==.==#
+#==~.==i=#
+#=.==o=^=#
+#=..=!===#
+##.^==.a##
+#=o=.===##
+#=!===o=A>
+
+level The scriptorium
+#=o=.==!=.==o=.=b=!#
+#=!.====.==i==.===.#
+##=.==o==.==!2~~=~##
+#==~==!=.=^=.==.Bba#
+#o=.==.=^==.=o=.=###
+#@=!==.==o==.=!==A>#
+
+level The crypt
+#@=!=^=.=^^=!=^.=!##
+##.=.^!==.=^==..==!#
+#~=.=^=..^=!=.=^==~#
+#a^=!==^.==^^=.=!^b#
+#=.==^===^!==^===^=#
+#==^=Aa=!^==B=!=>##
+
+level The library
+#>=B==.=!=..==o=.=##
+####.===~~=.==!=..=#
+#baA!..=i==..=o=~==#
+##=o=.==.==!=.==.=~#
+#==.==~=^==.=i==2=a#
+#@=!=^^==o=1=^==!==#
+
+level The chapel
+#>.!=o=###
+#==AB.=###
+#==.o=.=##
+#=.=~=.###
+#=.=!=.###
+#==.o=.###
+#=~=.=.###
+#!=.=o=###
+#~=~o=.###
+#a=b=!.###
+#==.=.=###
+#@=!=o=###
+
+level The dormitory
+#=o!.==o=~=.==!=..=o~~=!2B=>##
+#~.==#.==.==#.==.=i=..==.=####
+#a=!=#=.==o===.=^^==o=!==^===#
+#==^=#=.==~~=.==#==.==^==.==.#
+#=!..o==!==.==o=#!=.=o==.=~i=#
+#@==o=^===1=^^==Aa=.!=2^^=b!=#
+
+level The treasury
+#=o=!=.=o=!=.==o=.===!=..=o==#
+#~=.==..==.=^=.==~~==.==!=~==#
+#a=!=.=o==.==!==.=^^=.o=.=b!=#
+###.==.=~=.==o=.==!==.==^==.##
+#=!=.==.c==^==.==o=.==!==3==o#
+#@=o==^==!==.==^==i2=AaBbC==>#
+
+level The bell tower
+##=!=..>=o=##.*...##
+##==.3===..=C==.==##
+#c=!..=o=..==!2=.=##
+###=.==~=^=.==o=.=##
+#=o=..=!=..===~=!=##
+#==.==~=o=..=^====##
+##=!=.==..==!=.==###
+#=.=^==!=.==o==.=!##
+##.==o=..=!==..===##
+#=!=.==~==..=o=.==##
+#==^==!=.=~==.=i==##
+#@=o===1!=^==o==!=##

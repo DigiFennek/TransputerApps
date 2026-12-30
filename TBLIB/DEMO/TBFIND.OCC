@@ -1,0 +1,60 @@
+-- TBFIND.OCC - finds all transputers and shows how they are connected
+--
+-- Shows TBFIND.INC, with TBNET, TBWORM and TBLINK. Nothing is loaded into the transputers but
+-- the worm. If you want to run a program on them, see TBSTART.OCC
+
+#INCLUDE "hostio.inc"
+#INCLUDE "tbnet.inc"
+
+PROC demo.find (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "xlink.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+
+  [tb.max][n.size]INT net :          -- a line for each transputer, 0 is the root
+  INT found, problem :
+  SEQ
+    so.write.string.nl (fs, ts, "TBFIND")
+    tb.explore (net, found, problem)
+    so.write.string.nl (fs, ts, " No  type  memory    link 0    link 1    link 2    link 3")
+    SEQ i = 0 FOR found
+      SEQ
+        so.write.int (fs, ts, i, 3)
+        IF
+          i = 0
+            so.write.string (fs, ts, "  root          ")
+          TRUE
+            SEQ
+              so.write.string (fs, ts, "    T")
+              so.write.int (fs, ts, net[i][n.type], 0)
+              so.write.int (fs, ts, net[i][n.memory], 6)
+              so.write.string (fs, ts, " K")
+        SEQ k = 0 FOR 4
+          VAL wire IS net[i][n.wires + k] :
+          CASE wire
+            w.host
+              so.write.string (fs, ts, "      host")
+            w.open
+              so.write.string (fs, ts, "         -")
+            w.unknown
+              so.write.string (fs, ts, "         ?")
+            ELSE                               -- number and link of the neighbour
+              SEQ
+                so.write.int (fs, ts, wire / 4, 8)
+                so.write.string (fs, ts, ".")
+                so.write.int (fs, ts, wire \ 4, 0)
+        so.write.nl (fs, ts)
+    CASE problem
+      0
+        SKIP
+      1
+        so.write.string.nl (fs, ts, "There are more, TBNET.INC has no room for them")
+      2
+        so.write.string.nl (fs, ts, "Some are too far away from the root")
+      ELSE
+        so.write.string.nl (fs, ts, "The next one does not answer any more")
+    so.exit (fs, ts, sps.success)
+:

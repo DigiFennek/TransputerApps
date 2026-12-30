@@ -1,0 +1,80 @@
+-- ROOT.OCC - the transputer at the PC: loads the others, then the game
+
+#INCLUDE "protocol.inc"
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+#INCLUDE "tbnet.inc"
+
+PROC abbey.root (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #USE "xlink.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "tbload.inc"
+  #INCLUDE "tbstart.inc"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+  #INCLUDE "tbsound.inc"
+  #INCLUDE "tbesc.inc"
+  #INCLUDE "tbmouse.inc"
+  #INCLUDE "tbmenu.inc"
+  #INCLUDE "level.inc"
+  #INCLUDE "ways.inc"
+  #INCLUDE "moves.inc"
+  #INCLUDE "letters.inc"
+  #INCLUDE "screen.inc"
+  #INCLUDE "colours.inc"
+  #INCLUDE "sound.inc"
+  #INCLUDE "hero.inc"
+  #INCLUDE "game.inc"
+
+  [4]BOOL child :
+  [4]INT in.at, out.at :
+  BOOL ok :
+  SEQ
+    tb.exit.start ()
+    so.write.string.nl (fs, ts, "TRANSPUTER ABBEY")
+    read.file (ok)
+    read.ways ()
+    IF
+      ok
+        SEQ
+          --{{{  load WORKER.OCC into the network
+          [tb.max][n.size]INT net :
+          [32 * 1024]BYTE buffer :
+          INT found :
+          tb.start (fs, ts, "abbey.rsc", buffer, net, found, child, in.at, out.at, ok)
+          --}}}
+      TRUE
+        so.write.string.nl (fs, ts, "ABBEY.LVL is not here, or there is no level in it")
+    IF
+      ok
+        SEQ
+          so.write.string.nl (fs, ts, "")
+          so.write.string.nl (fs, ts, "  Cursor left and right: run     Shift and left or right: a careful step")
+          so.write.string.nl (fs, ts, "  Up: climb up, or with left or right: jump     Down: climb down, let go")
+          so.write.string.nl (fs, ts, "  Guards: Enter or Shift strikes, Up holds the sword up against his strike")
+          so.write.string.nl (fs, ts, "  ESC menu, also with the mouse   D shows how it goes   T speed   M sound")
+          start.sound ()
+          open.screen (ok)
+          IF
+            ok
+              [4]CHAN OF REPORTS from.child RETYPES in.at :
+              [4]CHAN OF ORDERS to.child RETYPES out.at :
+              SEQ
+                game (from.child, to.child, child)
+                tb.clean ()
+                so.write.string.nl (fs, ts, "The abbey is silent again.")
+                tb.exit ()
+            TRUE
+              SEQ
+                tb.clean ()
+                so.write.string.nl (fs, ts, "This needs the VESA mode 150 (320 x 200) of DOSBox, machine=svga_s3")
+                so.exit (fs, ts, sps.failure)
+      TRUE
+        so.exit (fs, ts, sps.failure)
+:

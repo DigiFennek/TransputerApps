@@ -1,0 +1,146 @@
+-- WORKER.OCC - runs in all transputers but the root, how many there are ever
+--
+-- The loader of TBLIB fills in the parameters, see TBLOAD.INC
+
+#INCLUDE "protocol.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF DOWN from.parent, CHAN OF UP to.parent,
+             [4]CHAN OF UP from.child, [4]CHAN OF DOWN to.child,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  #INCLUDE "kernel.inc"
+  #INCLUDE "tile.inc"
+
+  CHAN OF DOWN mine :
+  CHAN OF UP done :
+  CHAN OF INT ask, reply :
+  CHAN OF [job.size]INT work :
+  [4]BOOL child :
+  [tb.max]INT way :                  -- at which link is the way to this transputer?
+  SEQ
+    --{{{  who are the children, and what is behind them?
+    SEQ i = 0 FOR 4
+      child[i] := FALSE
+    SEQ i = 0 FOR tb.max
+      way[i] := -1
+    SEQ i = 1 FOR found - 1
+      INT at :
+      SEQ
+        IF
+          net[i][n.parent] = id
+            child[net[i][n.link]] := TRUE
+          TRUE
+            SKIP
+        at := i
+        WHILE at > 0
+          IF
+            net[at][n.parent] = id
+              SEQ
+                way[i] := net[at][n.link]
+                at := 0
+            TRUE
+              at := net[at][n.parent]
+    --}}}
+    PRI PAR
+      PAR
+        --{{{  jobs go down the tree
+        [job.size]INT job :
+        INT serial :
+        WHILE TRUE
+          from.parent ? CASE
+            d.job; job
+              IF
+                job[job.node] = id
+                  mine ! d.job; job
+                way[job[job.node]] >= 0
+                  to.child[way[job[job.node]]] ! d.job; job
+                TRUE
+                  SKIP
+            d.stop; serial
+              SEQ
+                PAR i = 0 FOR 4
+                  IF
+                    child[i]
+                      to.child[i] ! d.stop; serial
+                    TRUE
+                      SKIP
+                mine ! d.stop; serial
+        --}}}
+        --{{{  jobs wait here
+        VAL room IS 8 :
+        [room][job.size]INT store :
+        INT first, number, serial, what :
+        BOOL hungry :                -- the calculator waits
+        SEQ
+          first := 0
+          number := 0
+          serial := 0
+          hungry := FALSE
+          WHILE TRUE
+            SEQ
+              ALT
+                mine ? CASE
+                  d.job; store[(first + number) \ room]
+                    number := number + 1
+                  d.stop; serial
+                    SKIP
+                ask ? what
+                  IF
+                    what = 0
+                      hungry := TRUE
+                    TRUE
+                      reply ! serial
+              IF
+                hungry AND (number > 0)
+                  SEQ
+                    IF
+                      store[first][job.serial] = serial
+                        SKIP
+                      TRUE
+                        store[first][job.serial] := -1
+                    work ! store[first]
+                    first := (first + 1) \ room
+                    number := number - 1
+                    hungry := FALSE
+                TRUE
+                  SKIP
+        --}}}
+        --{{{  tiles go up
+        [tile.size]BYTE tile :
+        INT node, serial, x, y :
+        WHILE TRUE
+          ALT
+            ALT i = 0 FOR 4
+              child[i] & from.child[i] ? CASE
+                u.tile; node; serial; x; y; tile
+                  to.parent ! u.tile; node; serial; x; y; tile
+                u.skip; node
+                  to.parent ! u.skip; node
+            done ? CASE
+              u.tile; node; serial; x; y; tile
+                to.parent ! u.tile; node; serial; x; y; tile
+              u.skip; node
+                to.parent ! u.skip; node
+        --}}}
+      --{{{  the calculator
+      [tile.size]BYTE tile :
+      [job.size]INT job :
+      BOOL ok :
+      WHILE TRUE
+        SEQ
+          ask ! 0
+          work ? job
+          ok := FALSE
+          IF
+            job[job.serial] >= 0
+              calculate (job, tile, ask, reply, ok)
+            TRUE
+              SKIP
+          IF
+            ok
+              done ! u.tile; id; job[job.serial]; job[job.x]; job[job.y]; tile
+            TRUE
+              done ! u.skip; id
+      --}}}
+:

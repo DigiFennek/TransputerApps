@@ -1,0 +1,48 @@
+-- TBEXIT.OCC - a picture and a tone, and one call that ends both
+--
+-- Shows TBEXIT.INC. tb.sound.find and tb.screen.open tell it what is to do at the end, the
+-- program adds something of its own
+
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+
+PROC demo.exit (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #INCLUDE "tbexit.inc"              -- before the others
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+  #INCLUDE "tbsound.inc"
+
+  VAL strings IS [#31, #1C, #71, #15, #01,  #21, #0A, #72, #17, #00,  #0A] :
+  [320 * 8]BYTE band :
+  BYTE key, result :
+  BOOL ok :
+  SEQ
+    tb.exit.start ()                                     -- an empty list
+    tb.sound.find (ok)                                   -- on the list: silence
+    tb.screen.open (320, 200, ok)                        -- on the list: text mode
+    tb.exit.add.interrupt (tb.exit.own, #21, #0C00)      -- on the list: empty the keyboard buffer
+    --{{{  a picture
+    SEQ i = 0 FOR 25
+      tb.colour (i, [i * 2, i, 63 - (i * 2)])
+    SEQ row = 0 FOR 25
+      SEQ
+        SEQ i = 0 FOR SIZE band
+          band[i] := BYTE row
+        tb.screen.area (0, row * 8, 320, band)
+    --}}}
+    --{{{  a chord
+    SEQ i = 0 FOR 3
+      VAL notes IS [57, 64, 73] :
+      SEQ
+        tb.instrument (i, strings)
+        tb.strike (i, notes[i], 0)
+    tb.sound.send ()
+    --}}}
+    so.getkey (fs, ts, key, result)
+    tb.clean ()                                          -- the whole list
+    so.write.string.nl (fs, ts, "TBEXIT - silence and text again")
+    tb.exit ()                                           -- the end, the list is empty now
+:

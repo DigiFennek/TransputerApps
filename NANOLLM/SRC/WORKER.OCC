@@ -1,0 +1,257 @@
+-- WORKER.OCC - runs in all transputers but the root: keeps a part of the model
+--
+-- The loader of TBLIB fills in the parameters, see TBLOAD.INC
+
+#INCLUDE "llm.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF ORDERS from.parent, CHAN OF ANSWERS to.parent,
+             [4]CHAN OF ANSWERS from.child, [4]CHAN OF ORDERS to.child,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  #INCLUDE "split.inc"
+  #INCLUDE "kernel.inc"
+
+  VAL workers IS found - 1 :
+  [pool.size]REAL32 pool :
+  [32]REAL32 table :
+  INT kids :
+  [4]INT kid.rank, down.at, up.at :
+  INT rank, team :                   -- team: this one and all behind it
+  INT places, layer.size, words.at, past.at :
+  INT qkv.first, qkv.n, out.first, out.n, up.first, up.n, words.first, words.n :
+
+  --{{{  PROC keep
+  PROC keep (VAL INT part, layer, row, VAL []REAL32 numbers)
+    -- one row of the model comes by. Is it for me?
+    VAL base IS layer * layer.size :
+    VAL ups IS base + ((qkv.n + out.n) * dim) :
+    PROC take (VAL INT at, first, n)
+      IF
+        (row >= first) AND (row < (first + n))
+          [pool FROM at + ((row - first) * dim) FOR dim] := [numbers FROM 0 FOR dim]
+        TRUE
+          SKIP
+    :
+    CASE part
+      part.qkv
+        take (base, qkv.first, qkv.n)
+      part.out
+        take (base + (qkv.n * dim), out.first, out.n)
+      part.up
+        take (ups, up.first, up.n)
+      part.gate
+        take (ups + (up.n * dim), up.first, up.n)
+      part.down
+        -- here every worker needs some columns
+        SEQ i = 0 FOR up.n
+          pool[(ups + (((2 * up.n) + i) * dim)) + row] := numbers[up.first + i]
+      part.words
+        take (words.at, words.first, words.n)
+  :
+  --}}}
+  --{{{  PROC rows
+  PROC rows (VAL INT at, n, first, VAL [dim]REAL32 x, []REAL32 result)
+    SEQ i = 0 FOR n
+      multiply (result[first + i], [pool FROM at + (i * dim) FOR dim], x)
+  :
+  --}}}
+  --{{{  PROC calculate
+  PROC calculate (VAL [3]INT what, CHAN OF [dim]REAL32 numbers, []REAL32 result)
+    VAL step IS what[0] :
+    VAL layer IS what[1] :
+    VAL position IS what[2] :
+    VAL base IS layer * layer.size :
+    [dim]REAL32 x :                  -- in the fast memory of the chip
+    PLACE x IN WORKSPACE :
+    SEQ
+      numbers ? x
+      CASE step
+        step.qkv
+          rows (base, qkv.n, qkv.first, x, result)
+        step.look
+          --{{{  who remembers this position? All look at the positions they have
+          VAL past IS past.at + ((layer * places) * dim) :
+          [look.size]REAL32 sum :
+          PLACE sum IN WORKSPACE :
+          SEQ
+            SEQ i = 0 FOR look.size
+              sum[i] := 0.0(REAL32)
+            SEQ i = 0 FOR ((position - rank) + (workers - 1)) / workers
+              look.back (sum, x, [pool FROM past + (i * dim) FOR dim], table)
+            [dim]REAL32 now :            -- key and value of the piece itself come last
+            SEQ
+              numbers ? now
+              IF
+                (position \ workers) = rank
+                  SEQ
+                    [pool FROM past + ((position / workers) * dim) FOR dim] := now
+                    look.back (sum, x, now, table)
+                TRUE
+                  SKIP
+            [result FROM 0 FOR look.size] := sum
+          --}}}
+        step.out
+          rows (base + (qkv.n * dim), out.n, out.first, x, result)
+        step.think
+          --{{{  some of the hidden numbers, and what they add to the result
+          VAL ups IS base + ((qkv.n + out.n) * dim) :
+          VAL gates IS ups + (up.n * dim) :
+          VAL downs IS gates + (up.n * dim) :
+          [dim]REAL32 sum :
+          PLACE sum IN WORKSPACE :
+          SEQ
+            SEQ i = 0 FOR dim
+              sum[i] := 0.0(REAL32)
+            SEQ i = 0 FOR up.n
+              REAL32 h, gate :
+              SEQ
+                multiply (h, [pool FROM ups + (i * dim) FOR dim], x)
+                multiply (gate, [pool FROM gates + (i * dim) FOR dim], x)
+                h := (h * gate) / (1.0(REAL32) + power.e (-h))
+                add.part (sum, h, [pool FROM downs + (i * dim) FOR dim])
+            [result FROM 0 FOR dim] := sum
+          --}}}
+        step.words
+          rows (words.at, words.n, words.first, x, result)
+  :
+  --}}}
+  --{{{  PROC serve
+  PROC serve ([4]CHAN OF ORDERS down, [4]CHAN OF ANSWERS up)
+
+    #INCLUDE "tree.inc"
+
+    --{{{  PROC pass
+    PROC pass (VAL [3]INT what, CHAN OF [dim]REAL32 numbers)
+      -- slices go down the tree, a copy goes to calculate
+      [dim + dim]REAL32 all :
+      PLACE all IN WORKSPACE :
+      VAL n IS slices.of[what[0]] :
+      SEQ
+        announce (what)
+        from.parent ? CASE o.slice; [all FROM 0 FOR slice]
+        SEQ i = 1 FOR n - 1
+          VAL at IS i * slice :
+          SEQ
+            [slice]REAL32 before IS [all FROM at - slice FOR slice] :
+            [slice]REAL32 now IS [all FROM at FOR slice] :
+            PAR
+              from.parent ? CASE o.slice; now
+              give (before)
+            IF
+              i = 3
+                numbers ! [all FROM 0 FOR dim]
+              TRUE
+                SKIP
+        PAR
+          give ([all FROM (n - 1) * slice FOR slice])
+          IF
+            n > 4
+              numbers ! [all FROM dim FOR dim]
+            TRUE
+              SKIP
+    :
+    --}}}
+    --{{{  PROC sum.up
+    PROC sum.up (VAL INT n, [vocab]REAL32 result)
+      -- adds what the children know, slice by slice
+      [3][vocab]REAL32 part :
+      [3]INT got :
+      SEQ
+        collect (part, got)
+        SEQ i = 0 FOR n
+          [slice]REAL32 mine IS [result FROM i * slice FOR slice] :
+          SEQ
+            SEQ k = 0 FOR kids
+              add (mine, [part[k] FROM 0 FOR slice])
+            IF
+              i < (n - 1)
+                PAR
+                  to.parent ! slice::mine
+                  collect (part, got)
+              TRUE
+                to.parent ! slice::mine
+    :
+    --}}}
+    --{{{  PROC rows.up
+    PROC rows.up (VAL INT step, [vocab]REAL32 result)
+      -- puts the rows together
+      [3][vocab]REAL32 part :
+      [3]INT got :
+      INT all, first, n :
+      SEQ
+        collect (part, got)
+        CASE step
+          step.qkv
+            all := qkv.rows
+          step.out
+            all := dim
+          step.words
+            all := vocab
+        put.together (all, part, got, result)
+        first := first.row (all, rank, workers)
+        n := first.row (all, rank + team, workers) - first
+        to.parent ! n::[result FROM first FOR n]
+    :
+    --}}}
+
+    [hidden]REAL32 numbers :
+    [vocab]REAL32 result :
+    WHILE TRUE
+      from.parent ? CASE
+        --{{{  o.row
+        INT part, layer, row, n :
+        o.row; part; layer; row; n::numbers
+          PRI PAR
+            PAR i = 0 FOR 3
+              IF
+                i < kids
+                  down[i] ! o.row; part; layer; row; n::numbers
+                TRUE
+                  SKIP
+            keep (part, layer, row, [numbers FROM 0 FOR n])
+        --}}}
+        --{{{  o.step
+        [3]INT what :
+        o.step; what
+          CHAN OF [dim]REAL32 copy :
+          SEQ
+            PRI PAR
+              pass (what, copy)
+              calculate (what, copy, result)
+            VAL n IS slices.sum[what[0]] :
+            IF
+              n > 0
+                sum.up (n, result)
+              TRUE
+                rows.up (what[0], result)
+        --}}}
+  :
+  --}}}
+
+  SEQ
+    --{{{  who does what
+    [tb.max]INT ranks, sizes :
+    SEQ
+      split.tree (net, ranks, sizes)
+      rank := ranks[id]
+      table := thirty.second
+      team := sizes[id]
+      find.kids (net, id, ranks, kids, kid.rank, down.at, up.at)
+      qkv.first := first.row (qkv.rows, rank, workers)
+      qkv.n := first.row (qkv.rows, rank + 1, workers) - qkv.first
+      out.first := first.row (dim, rank, workers)
+      out.n := first.row (dim, rank + 1, workers) - out.first
+      up.first := first.row (hidden, rank, workers)
+      up.n := first.row (hidden, rank + 1, workers) - up.first
+      words.first := first.row (vocab, rank, workers)
+      words.n := first.row (vocab, rank + 1, workers) - words.first
+      layer.size := ((qkv.n + out.n) + (3 * up.n)) * dim
+      words.at := layers * layer.size
+      past.at := words.at + (words.n * dim)
+      places := places.for (workers)
+    --}}}
+    [4]CHAN OF ORDERS down RETYPES down.at :
+    [4]CHAN OF ANSWERS up RETYPES up.at :
+    serve (down, up)
+:

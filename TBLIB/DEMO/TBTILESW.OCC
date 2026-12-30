@@ -1,0 +1,98 @@
+-- TBTILESW.OCC - the worker of TBTILES.OCC, paints every n-th tile of a plasma
+
+#INCLUDE "tiles.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF TIME from.parent, CHAN OF TILE to.parent,
+             [4]CHAN OF TILE from.child, [4]CHAN OF TIME to.child,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  #INCLUDE "tbtiles.inc"
+
+  CHAN OF TIME work :
+  CHAN OF TILE done :
+  [4]BOOL child :
+  SEQ
+    --{{{  who are my children?
+    SEQ i = 0 FOR 4
+      child[i] := FALSE
+    SEQ i = 1 FOR found - 1
+      IF
+        net[i][n.parent] = id
+          child[net[i][n.link]] := TRUE
+        TRUE
+          SKIP
+    --}}}
+    PRI PAR
+      --{{{  what is on its way goes first, or the others have to wait
+      PAR
+        --{{{  the time goes down the tree
+        INT time :
+        WHILE TRUE
+          SEQ
+            from.parent ? time
+            PAR
+              PAR i = 0 FOR 4
+                IF
+                  child[i]
+                    to.child[i] ! time
+                  TRUE
+                    SKIP
+              work ! time
+        --}}}
+        --{{{  tiles go up
+        [max.tile]BYTE tile :
+        INT n, length :
+        WHILE TRUE
+          SEQ
+            ALT
+              ALT i = 0 FOR 4
+                child[i] & from.child[i] ? n; length::tile
+                  SKIP
+              done ? n; length::tile
+                SKIP
+            to.parent ! n; length::tile
+        --}}}
+      --}}}
+      --{{{  the painter
+      [256]INT wave :                -- one turn, -64 .. 64
+      [max.tile]BYTE tile :
+      INT time, lines, tiles, n, count, at :
+      SEQ
+        SEQ i = 0 FOR 128
+          VAL up IS (i * (128 - i)) / 64 :
+          SEQ
+            wave[i] := up
+            wave[i + 128] := -up
+        tb.cut (high, max.lines, found - 1, lines, tiles)
+        WHILE TRUE
+          SEQ
+            work ? time
+            n := id - 1
+            VAL t1 IS time / 11 :              -- a division is slow, so only once
+            VAL t2 IS time / 16 :
+            VAL t3 IS time / 19 :
+            VAL t4 IS time / 23 :
+            WHILE n < tiles
+              SEQ
+                count := high - (n * lines)
+                IF
+                  count > lines
+                    count := lines
+                  TRUE
+                    SKIP
+                at := 0
+                SEQ y = n * lines FOR count
+                  VAL a IS wave[((y * 2) + t2) /\ 255] :
+                  VAL b IS wave[(y + t4) /\ 255] :
+                  VAL ab IS (a + b) + t2 :
+                  VAL c.at IS a - t1 :
+                  VAL d.at IS (y + b) + t3 :
+                  SEQ
+                    SEQ x = 0 FOR across
+                      tile[at + x] := BYTE (((ab + wave[(c.at + x) /\ 255]) + wave[(d.at + x) /\ 255]) /\ 255)
+                    at := at + across
+                done ! n; at::tile
+                n := n + (found - 1)
+      --}}}
+:

@@ -1,0 +1,103 @@
+-- TBMOUSE.OCC - the mouse leaves a trail, the buttons change its colour
+--
+-- Shows TBMOUSE.INC. The space bar switches between the two ways to ask:
+--   blue        tb.mouse.look: the place, as for a pointer. See TBPOINT.OCC
+--   green, red  tb.mouse.centre and tb.mouse.steps: only the steps, for games. The dot goes
+--               out on one side and comes in on the other. Red: DOSBox does not hold the
+--               mouse, click with the middle button
+
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+
+PROC demo.mouse (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+  #INCLUDE "tbmouse.inc"
+
+  VAL size IS 3 :                    -- of a dot
+  INT x, y, dx, dy, buttons :
+  BYTE key, result :
+  BOOL ok, mouse, running, steps, held :
+  --{{{  PROC background
+  PROC background ()
+    IF
+      NOT steps
+        tb.colour (0, [0, 0, 20])
+      tb.mouse.held
+        tb.colour (0, [0, 14, 4])
+      TRUE
+        tb.colour (0, [22, 0, 0])
+  :
+  --}}}
+  SEQ
+    tb.exit.start ()
+    so.write.string.nl (fs, ts, "TBMOUSE - move the mouse, press its buttons, any other key quits")
+    so.write.string.nl (fs, ts, "Space: steps instead of the place, the dot never stops at an edge")
+    so.write.string.nl (fs, ts, "Red: click with the middle button, then DOSBox holds the mouse. Ctrl F10 lets it go")
+    tb.screen.open (640, 480, ok)
+    IF
+      ok
+        SKIP
+      TRUE
+        tb.screen.open (320, 200, ok)          -- no VESA BIOS, every VGA can do this
+    tb.colour (1, [63, 63, 63])                -- no button
+    tb.colour (2, [63, 48, 8])                 -- left
+    tb.colour (3, [20, 50, 63])                -- right
+    tb.colour (4, [63, 16, 16])                -- both
+    tb.mouse.find (tb.wide, tb.high, mouse)    -- after the mode is set
+    steps := FALSE
+    background ()
+    x := 0
+    y := 0
+    running := mouse
+    WHILE running
+      SEQ
+        IF
+          steps
+            SEQ
+              held := tb.mouse.held
+              tb.mouse.steps (dx, dy, buttons)
+              x := ((x + dx) + (16 * tb.wide)) \ tb.wide
+              y := ((y + dy) + (16 * tb.high)) \ tb.high
+              IF
+                tb.mouse.held = held
+                  SKIP
+                TRUE
+                  background ()
+          TRUE
+            tb.mouse.look (x, y, buttons)
+        VAL dot IS BYTE (buttons + 1) :
+        VAL left IS (x / size) * size :        -- so it never goes over the right edge
+        VAL top  IS (y / size) * size :
+        IF
+          (left > (tb.wide - size)) OR (top > (tb.high - size))
+            SKIP
+          TRUE
+            tb.screen.area (left, top, size, [dot, dot, dot, dot, dot, dot, dot, dot, dot])
+        so.pollkey (fs, ts, key, result)
+        IF
+          result <> spr.ok
+            SKIP                               -- no key
+          key = ' '
+            SEQ
+              steps := NOT steps
+              tb.mouse.centre ()               -- old steps do not count
+              background ()
+          TRUE
+            running := FALSE
+    tb.clean ()
+    IF
+      mouse
+        SEQ
+          so.write.string (fs, ts, "The last place was")
+          so.write.int (fs, ts, x, 5)
+          so.write.int (fs, ts, y, 5)
+          so.write.nl (fs, ts)
+      TRUE
+        so.write.string.nl (fs, ts, "There is no mouse driver")
+    tb.exit ()
+:
