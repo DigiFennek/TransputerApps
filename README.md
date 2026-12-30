@@ -22,6 +22,7 @@ here and how it works. You do not have to know what a transputer is. By the end 
 5. [TBLIB, the toolbox](#5-tblib-the-toolbox)
 6. [Build it yourself](#6-build-it-yourself)
 7. [Who made this?](#7-who-made-this)
+8. [License](#8-license)
 
 ## 1. What is this thing?
 
@@ -345,7 +346,7 @@ should only draw while another one is the boss. That levels belong into a text f
 | Melody, instruments and drums of CHIPMAN | Stefan's `ADLIB.OCC` |
 | How to reach the graphics card through `iserver` | the idea is from Stefan's old `PCVGA.OCC` |
 | The language model in NANOLLM | `stories260K` by Andrej Karpathy, trained with the TinyStories data. Both files are unchanged, the calculation follows `run.c` ([llama2.c](https://github.com/karpathy/llama2.c), MIT license) |
-| Compiler, `iserver` and the libraries `hostio`, `msdos`, `xlink` | INMOS. They are not in this package, only parts of the libraries inside the finished programs |
+| Compiler, `iserver` and the libraries `hostio`, `msdos`, `convert`, `xlink` | INMOS. They are not in this package, only parts of the libraries inside the finished programs |
 
 ABBEY and MURMEL bow to the great games of their time. The rules may look familiar, but code, pictures
 and levels are their own.
@@ -353,3 +354,11 @@ and levels are their own.
 **What they learned from each other.** The AI learned that a real wire is slower than a
 simulated one. Stefan learned that the code from 1993 still compiles without a single error. And
 both agree that there have to be columns everywhere.
+
+## 8. License
+
+MIT, see [LICENSE](LICENSE). In plain words: take it, use it, change it, pass it on, even sell it. Only
+leave the name and the license text in it. And if something breaks, it is nobody's fault.
+
+Two things in here belong to others, see [NOTICE.TXT](NOTICE.TXT): the language model in NANOLLM (by
+Andrej Karpathy, MIT as well), and the bits of the INMOS libraries inside the finished programs.
