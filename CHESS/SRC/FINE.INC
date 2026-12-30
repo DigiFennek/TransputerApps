@@ -1,7 +1,7 @@
 -- FINE.INC - draws the picture in 640 x 480, a part of PAINTER.OCC. Needs FINEPICS.OCC
 --
--- The game thinks in the old picture of 320 x 200 pixels: places of the texts, squares and
--- lines of the menus. Here they get their places in the big picture, see fine.logical
+-- The game thinks in a coarse grid of 320 x 200: places of the texts, squares and lines of the
+-- menus. Here they get their places in the picture. The way back is logical in SCREEN.INC
 
 --{{{  colours in fine.palette
 VAL f.white  IS 0 :                  -- 13 tones
@@ -29,16 +29,7 @@ INT FUNCTION f.x (VAL INT x) IS f.edge + ((((x - 4) * 7) + 2) / 3) :
 INT FUNCTION f.y (VAL INT y) IS f.edge + ((((y - 4) * 7) + 2) / 3) :
 --}}}
 --{{{  INT FUNCTION f.colour
-INT FUNCTION f.colour (VAL INT colour)
-  INT c :
-  VALOF
-    IF
-      colour >= p.cursor
-        c := f.other + (colour - p.cursor)
-      TRUE
-        c := f.black
-    RESULT c
-:
+INT FUNCTION f.colour (VAL INT colour) IS f.other + colour :
 --}}}
 --{{{  PROC f.area
 PROC f.area (VAL INT x, y, wide, high, colour)
@@ -157,7 +148,7 @@ PROC f.square (VAL INT n)
     --{{{  frames
     INT frame :
     SEQ
-      frame := 0
+      frame := -1                    -- none
       IF
         (mark /\ k.cursor) <> 0
           frame := p.cursor
@@ -168,7 +159,7 @@ PROC f.square (VAL INT n)
         TRUE
           SKIP
       IF
-        frame <> 0
+        frame >= 0
           SEQ
             f.area (x, y, f.side, 3, frame)
             f.area (x, (y + f.side) - 3, f.side, 3, frame)

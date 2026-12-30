@@ -19,7 +19,7 @@ if not exist dolphin.rsc goto failed
 copy dolphin.btl ..\bin
 copy dolphin.rsc ..\bin
 cd ..
-echo Done. Start it with: cd bin, dolphin
+echo Done. Start it with: cd bin, iserver /sb dolphin.btl
 goto end
 :wrong
 echo There is no new TBLIB with LIB\TBEXIT.INC next to DOLPHIN

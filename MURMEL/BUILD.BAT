@@ -23,7 +23,7 @@ if not exist murmel.rsc goto failed
 copy murmel.btl ..\bin
 copy murmel.rsc ..\bin
 cd ..
-echo Done. Start it with: cd bin, murmel
+echo Done. Start it with: cd bin, iserver /sb murmel.btl
 goto end
 :wrong
 echo There is no TBLIB 1.1 with the directory LIB next to MURMEL

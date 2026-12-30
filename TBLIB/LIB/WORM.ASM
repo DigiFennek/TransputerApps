@@ -327,6 +327,9 @@ N6:
 ; 7: leave the worm. ARG0: workspace, ARG1: code, ARG2: address of the parameters,
 ; ARG3: link to the parent of the program.
 ; First answer, then wait for the byte that starts all of them
+; Nobody knows the error flag of the FPU after power on, and no reset clears it. The first
+; fpchkerr of the program would carry it to the error flag. Only a T8 gets here
+  fptesterr
   ldl ARG3
   mint
   wsub

@@ -11,9 +11,9 @@ The picture goes through the standard INMOS `iserver` to a VGA with 256 colours.
 ## Start
 
     cd BIN
-    VOXEL
+    iserver /sb voxel.btl
 
-`VOXEL.BAT` runs `iserver /sb voxel.btl`. After booting, all transputers build
+After booting, all transputers build
 the landscape first, that takes a few seconds.
 
 | Key          | Action                                                      |

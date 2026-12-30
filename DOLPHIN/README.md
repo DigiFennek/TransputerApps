@@ -68,7 +68,7 @@ any danger. Behind the cave in the east the story begins again.
 ## Start
 
     cd BIN
-    DOLPHIN
+    iserver /sb dolphin.btl
 
 | Key                      | Action                      |
 |--------------------------|-----------------------------|

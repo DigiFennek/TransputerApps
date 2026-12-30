@@ -2,8 +2,8 @@
 -- needs SCREEN.INC, TBVGA.INC, TBVESA.INC, TBSOUND.INC, SLIDE.INC, TBMOUSE.INC, TBESC.INC, hostio and msdos
 
 --{{{  PROC pc.display
-PROC pc.display (VAL BOOL fine, CHAN OF INT ask, CHAN OF LINES lines, CHAN OF INT keys)
-  -- the screen is already open. fine: 640 x 480, otherwise 320 x 200
+PROC pc.display (CHAN OF INT ask, CHAN OF LINES lines, CHAN OF INT keys)
+  -- the screen is already open
   #INCLUDE "tbsound.inc"
   #INCLUDE "slide.inc"
   #INCLUDE "tbmouse.inc"
@@ -55,7 +55,7 @@ PROC pc.display (VAL BOOL fine, CHAN OF INT ask, CHAN OF LINES lines, CHAN OF IN
       mouse
         SEQ
           tb.mouse.look (x, y, buttons)
-          logical (fine, x, y, game.x, game.y)       -- the game only knows 320 x 200
+          logical (x, y, game.x, game.y)
           place := (game.y << 9) \/ game.x
           IF
             (buttons /\ 1) > (last.buttons /\ 1)
@@ -127,16 +127,11 @@ PROC pc.display (VAL BOOL fine, CHAN OF INT ask, CHAN OF LINES lines, CHAN OF IN
     tb.escape.start ()
     running := TRUE
     start.slide ()
-    IF
-      fine
-        [fine.many][3]INT rgb :
-        SEQ
-          fine.colours (rgb)
-          SEQ i = 0 FOR fine.many
-            tb.colour (i, rgb[i])
-      TRUE
-        SEQ i = 0 FOR colours
-          tb.colour (i, palette[i])
+    [fine.many][3]INT rgb :
+    SEQ
+      fine.colours (rgb)
+      SEQ i = 0 FOR fine.many
+        tb.colour (i, rgb[i])
     tb.mouse.find (tb.wide, tb.high, mouse)
     last.mouse := 0
     last.buttons := 0

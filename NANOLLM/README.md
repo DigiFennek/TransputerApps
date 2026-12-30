@@ -6,7 +6,7 @@ for children, piece by piece, each piece calculated by all transputers together.
 ## Start
 
     cd BIN
-    NANOLLM
+    iserver /sb nanollm.btl
 
 Write how a story begins and press Enter. Enter alone starts a new story, any key stops
 it.

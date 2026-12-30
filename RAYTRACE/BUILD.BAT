@@ -23,7 +23,7 @@ if not exist raytrace.rsc goto failed
 copy raytrace.btl ..\bin
 copy raytrace.rsc ..\bin
 cd ..
-echo Done. Start it with: cd bin, raytrace
+echo Done. Start it with: cd bin, iserver /sb raytrace.btl
 goto end
 :wrong
 echo There is no TBLIB 1.0 with the directory LIB next to RAYTRACE

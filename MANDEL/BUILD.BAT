@@ -21,7 +21,7 @@ if not exist mandel.rsc goto failed
 copy mandel.btl ..\bin
 copy mandel.rsc ..\bin
 cd ..
-echo Done. Start it with: cd bin, mandel
+echo Done. Start it with: cd bin, iserver /sb mandel.btl
 goto end
 :wrong
 echo There is no TBLIB 1.0 with the directory LIB next to MANDEL

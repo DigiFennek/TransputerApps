@@ -19,7 +19,7 @@ if not exist abbey.rsc goto failed
 copy abbey.btl ..\bin
 copy abbey.rsc ..\bin
 cd ..
-echo Done. Start it with: cd bin, abbey
+echo Done. Start it with: cd bin, iserver /sb abbey.btl
 goto end
 :wrong
 echo There is no new TBLIB with LIB\TBEXIT.INC next to ABBEY

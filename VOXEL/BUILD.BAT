@@ -19,7 +19,7 @@ if not exist voxel.rsc goto failed
 copy voxel.btl ..\bin
 copy voxel.rsc ..\bin
 cd ..
-echo Done. Start it with: cd bin, voxel
+echo Done. Start it with: cd bin, iserver /sb voxel.btl
 goto end
 :wrong
 echo There is no TBLIB 1.0 with the directory LIB next to VOXEL

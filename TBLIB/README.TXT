@@ -1,8 +1,8 @@
-TBLIB 1.3 - common parts of all programs for the TransputerBox
+TBLIB 1.4 - common parts of all programs for the TransputerBox
 
 LIB        the parts, a program takes them with #INCLUDE
 DEMO       a small program for each part, to read and to copy from
-BIN        the demos, ready to start
+BIN        the demos, ready to start: iserver /sb tbmouse.btl
 BUILD.BAT  builds all demos, BUILD TBMOUSE only one (in small letters: build tbmouse)
 CLEAN.BAT  deletes what BUILD leaves in DEMO
 

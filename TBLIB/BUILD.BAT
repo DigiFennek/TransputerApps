@@ -17,7 +17,7 @@ set ISEARCH=%TBOLD%
 set TBOLD=
 if exist failed.txt goto failed
 cd ..
-echo Done. Start one with: cd bin, tbmouse
+echo Done. Start one with: cd bin, iserver /sb tbmouse.btl
 goto end
 
 rem One demo. If there is a second source with a W, it is the program of all other transputers

@@ -22,7 +22,7 @@ if not exist nanollm.rsc goto failed
 copy nanollm.btl ..\bin
 copy nanollm.rsc ..\bin
 cd ..
-echo Done. Start it with: cd bin, nanollm
+echo Done. Start it with: cd bin, iserver /sb nanollm.btl
 goto end
 :wrong
 echo There is no TBLIB 1.0 with the directory LIB next to NANOLLM

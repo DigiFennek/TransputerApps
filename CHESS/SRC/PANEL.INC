@@ -14,24 +14,17 @@ INT FUNCTION workers.of (VAL INT found, chief)
 :
 --}}}
 
---{{{  colours
-VAL p.white   IS 0 :                 -- 6 tones: outline, dark .. bright
-VAL p.black   IS 6 :
-VAL p.light   IS 12 :                -- 4 tones for each kind of square
-VAL p.dark    IS 16 :
-VAL p.last    IS 20 :                -- last move: light, dark
-VAL p.chosen  IS 28 :                -- chosen piece: light, dark
-VAL p.cursor  IS 36 :
-VAL p.target  IS 37 :
-VAL p.check   IS 38 :
-VAL p.panel   IS 39 :
-VAL p.edge    IS 40 :
-VAL p.text    IS 41 :
-VAL p.gold    IS 42 :
-VAL p.dim     IS 43 :
-VAL p.cell    IS 44 :                -- idle, test, value, guess
-VAL p.ink     IS 48 :
-VAL colours   IS 49 :
+--{{{  colours, f.colour in FINE.INC makes numbers of the palette out of them
+VAL p.cursor IS 0 :
+VAL p.target IS 1 :
+VAL p.check  IS 2 :
+VAL p.panel  IS 3 :
+VAL p.edge   IS 4 :
+VAL p.text   IS 5 :
+VAL p.gold   IS 6 :
+VAL p.dim    IS 7 :
+VAL p.cell   IS 8 :                 -- idle, test, value, guess
+VAL p.ink    IS 12 :
 --}}}
 --{{{  marks of a square
 VAL k.cursor IS 1 :

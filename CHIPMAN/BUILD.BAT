@@ -19,7 +19,7 @@ if not exist chipman.rsc goto failed
 copy chipman.btl ..\bin
 copy chipman.rsc ..\bin
 cd ..
-echo Done. Start it with: cd bin, chipman
+echo Done. Start it with: cd bin, iserver /sb chipman.btl
 goto end
 :wrong
 echo There is no TBLIB 1.0 with the directory LIB next to CHIPMAN

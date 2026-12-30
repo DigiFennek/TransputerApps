@@ -125,47 +125,29 @@ PROC chess.root (CHAN OF SP fs, ts)
   :
   --}}}
 
-  --{{{  PROC open.screen
-  PROC open.screen (BOOL fine)
-    -- 640 x 480 if the graphics card can do it, 320 x 200 otherwise or for CHESS 320
-    [256]BYTE line :
-    INT length :
-    BYTE result :
-    BOOL ok :
+  --{{{  PROC no.screen
+  PROC no.screen ()
     SEQ
-      fine := TRUE
-      so.commandline (fs, ts, sp.short.commandline, length, line, result)
-      IF
-        result = spr.ok
-          SEQ i = 0 FOR length
-            IF
-              line[i] = '3'
-                fine := FALSE
-              TRUE
-                SKIP
-        TRUE
-          SKIP
-      tb.exit.start ()
-      IF
-        fine
-          tb.screen.open (640, 480, fine)
-        TRUE
-          SKIP
-      IF
-        fine
-          SKIP
-        TRUE
-          tb.screen.open (320, 200, ok)
+      so.write.string.nl (fs, ts, "Chess needs 640 x 480 with 256 colours (VESA).")
+      so.write.string.nl (fs, ts, "This graphics card can not do it.")
+      tb.exit ()
   :
   --}}}
 
   [tb.max][n.size]INT net :
   [4]BOOL child :
   [4]INT in.at, out.at :
-  INT found, chief :                 -- chief: who has the game, 0: the root itself
-  BOOL ok, fine :
+  INT mode, found, chief :               -- chief: who has the game, 0: the root itself
+  BOOL ok :
   SEQ
     so.write.string.nl (fs, ts, "TRANSPUTER CHESS")
+    tb.exit.start ()
+    tb.screen.mode (640, 480, mode, ok)
+    IF
+      ok
+        SKIP
+      TRUE
+        no.screen ()
     --{{{  load WORKER.OCC into the network, and CHIEF.OCC into one transputer
     [96 * 1024]BYTE buffer :
     tb.start.two (fs, ts, "chess.rsc", "chief.rsc", 8, 256, chief, buffer,
@@ -174,7 +156,12 @@ PROC chess.root (CHAN OF SP fs, ts)
     IF
       ok
         SEQ
-          open.screen (fine)
+          tb.screen.open (640, 480, ok)
+          IF
+            ok
+              SKIP
+            TRUE
+              no.screen ()
           [4]CHAN OF PACKET in RETYPES in.at :
           [4]CHAN OF PACKET out RETYPES out.at :
           CHAN OF PACKET to.net, from.net, waiting, painting :
@@ -190,8 +177,8 @@ PROC chess.root (CHAN OF SP fs, ts)
               queue (waiting, next.packet, painting)
             PAR
               unpack (next.packet, painting, screen)
-              painter (fine, workers.of (found, chief), screen, ask, lines)
-              pc.display (fine, ask, lines, new.keys)
+              painter (workers.of (found, chief), screen, ask, lines)
+              pc.display (ask, lines, new.keys)
               IF
                 chief = 0
                   PAR

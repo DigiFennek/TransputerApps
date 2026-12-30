@@ -10,7 +10,7 @@ Alps, a sunset, and a temple from 1993.
 ## Start
 
     cd BIN
-    FLIGHT
+    iserver /sb flight.btl
 
 | Key       | Action                                             |
 |-----------|----------------------------------------------------|

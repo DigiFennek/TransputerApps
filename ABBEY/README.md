@@ -10,7 +10,7 @@ night. Written in occam 2 for the TransputerBox, with its own code, figure, leve
 ## Start
 
     cd BIN
-    ABBEY
+    iserver /sb abbey.btl
 
 | Key                             | Action                                           |
 |---------------------------------|--------------------------------------------------|

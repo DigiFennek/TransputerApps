@@ -19,7 +19,7 @@ if not exist flight.rsc goto failed
 copy flight.btl ..\bin
 copy flight.rsc ..\bin
 cd ..
-echo Done. Start it with: cd bin, flight
+echo Done. Start it with: cd bin, iserver /sb flight.btl
 goto end
 :wrong
 echo There is no TBLIB 1.0 with the directory LIB next to FLIGHT

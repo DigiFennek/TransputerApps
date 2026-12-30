@@ -7,8 +7,8 @@ is, the program finds them itself.
 ![RAYTRACE](RAYTRACE.PNG)
 
     cd BIN
-    RAYTRACE              320 x 200
-    RAYTRACE 640x480      320x200, 640x400, 640x480, 800x600 or 1024x768
+    iserver /sb raytrace.btl             320 x 200
+    iserver /sb raytrace.btl 640x480     320x200, 640x400, 640x480, 800x600 or 1024x768
 
 All with 256 colours. If the graphics card does not have the mode, it is 320 x 200.
 The root transputer needs 1 MB, there must be at least one more, and all of them T8.

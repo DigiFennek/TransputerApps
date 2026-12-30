@@ -6,8 +6,8 @@ However many transputers there are and whatever the wiring is, the program finds
 ![MANDEL](MANDEL.PNG)
 
     cd BIN
-    MANDEL              640 x 480
-    MANDEL 800x600      320x200, 640x400, 640x480, 800x600 or 1024x768
+    iserver /sb mandel.btl             640 x 480
+    iserver /sb mandel.btl 800x600     320x200, 640x400, 640x480, 800x600 or 1024x768
 
 All with 256 colours. If the graphics card does not have the mode, it is 320 x 200.
 The root transputer needs 1 MB, there must be at least one more T8.

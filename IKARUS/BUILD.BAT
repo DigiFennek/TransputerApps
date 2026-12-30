@@ -23,7 +23,7 @@ if not exist ikarus.rsc goto failed
 copy ikarus.btl ..\bin
 copy ikarus.rsc ..\bin
 cd ..
-echo Done. Start it with: cd bin, ikarus
+echo Done. Start it with: cd bin, iserver /sb ikarus.btl
 goto end
 :wrong
 echo There is no TBLIB with LIB\TBEXIT.INC next to IKARUS

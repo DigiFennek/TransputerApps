@@ -11,10 +11,9 @@ rooks are columns, of course.
 ## Start
 
     cd BIN
-    CHESS               640 x 480
-    CHESS 320           320 x 200, the old picture
+    iserver /sb chess.btl
 
-Both with 256 colours. If the graphics card does not have the VESA mode, it is 320 x 200.
+It needs a graphics card that can show 640 x 480 with 256 colours (VESA).
 
 You play white, the box plays black.
 
@@ -99,9 +98,9 @@ the network, they only read the next link in the packet. A way can have two step
 than necessary. The router of each transputer takes every packet at once, so packets
 never wait for each other in a circle.
 
-In 640 x 480 the pieces, the wood and the letters are pictures in `FINEPICS.OCC`, made by a
-program that follows the light to each point of a turned piece. The game itself only knows
-the picture of 320 x 200, see `logical` in `SCREEN.INC` and `FINE.INC`. Only parts of lines
+The pieces, the wood and the letters are pictures in `FINEPICS.OCC`, made by a
+program that follows the light to each point of a turned piece. The game itself thinks
+in a coarse grid of 320 x 200, see `logical` in `SCREEN.INC` and `FINE.INC`. Only parts of lines
 that have changed are sent to the PC, without a wait for each answer (`tb.screen.post`).
 
 The mouse is read with interrupt 33h through `iserver`, see `TBMOUSE.INC`. The pointer and the
@@ -132,7 +131,7 @@ that is taken says plop, and two notes mean check. See
 | `KEYS.INC`                 | keys on their way to the game                |
 | `PANEL.INC`                | colours, marks and keys                      |
 | `PAINTER.OCC`              | board, pieces, panel, on its own to save memory of the compiler |
-| `FINE.INC`                 | draws in 640 x 480                           |
+| `FINE.INC`                 | draws squares, texts and windows             |
 | `FINEPICS.OCC`             | pieces, wood, letters and colours for it     |
 | `SCREEN.INC`               | what painter and display have in common      |
 | `DISPLAY.INC`              | screen, keyboard and mouse through `iserver` |

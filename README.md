@@ -55,18 +55,24 @@ the rest of this page.
 
 ## 2. Start something, right now
 
-Nothing has to be built, everything is ready to run. In DOS or DOSBox:
+Nothing has to be built, everything is ready to run. Each program has a directory `BIN` with a file
+that ends with `.BTL`. That is the one to start.
+
+In DOS or DOSBox:
 
     cd tblib\bin
-    tbfind
+    iserver /sb tbfind.btl
 
 This shows all transputers that were found, their memory and their wires. If that works,
 everything else will too:
 
     cd ..\..\voxel\bin
-    voxel
+    iserver /sb voxel.btl
 
-All programs start like this: go to `BIN` and type the name.
+Some programs take a word more, like `iserver /sb mandel.btl 800x600`.
+
+> **Tip:** Do you use the Norton Commander? Put this line into `NC.EXT`, then Enter on a `.BTL` starts it:
+> `btl: iserver /sb !.!`
 
 > **Remember:** ESC opens the menu and makes a pause, ESC again goes on. ESC five times within
 > five seconds ends every program at once. NANOLLM has no menu, there ESC shows the commands.

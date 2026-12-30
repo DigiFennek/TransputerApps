@@ -1,7 +1,7 @@
 -- PAINTER.OCC - draws board, pieces and panel into the picture
 --
--- The picture is 640 x 480 (drawn by FINE.INC) or 320 x 200 pixels. The painter remembers
--- which part of each line has changed, only these parts are sent to the PC.
+-- The picture has 640 x 480 pixels, FINE.INC draws it. The painter remembers which part of
+-- each line has changed, only these parts are sent to the PC.
 --
 -- Compiled on its own, because the compiler needs a lot of memory for it
 
@@ -9,37 +9,6 @@
 #INCLUDE "finepics.inc"
 #INCLUDE "panel.inc"
 #INCLUDE "screen.inc"
-
---{{{  font 5 x 7: 0 .. 9, A .. Z, + - . = ?
-VAL font IS [[14, 17, 19, 21, 25, 17, 14], [ 4, 12,  4,  4,  4,  4, 14], [14, 17,  1,  6,  8, 16, 31],
-             [30,  1,  1, 14,  1,  1, 30], [ 2,  6, 10, 18, 31,  2,  2], [31, 16, 30,  1,  1, 17, 14],
-             [ 6,  8, 16, 30, 17, 17, 14], [31,  1,  2,  4,  8,  8,  8], [14, 17, 17, 14, 17, 17, 14],
-             [14, 17, 17, 15,  1,  2, 12], [14, 17, 17, 31, 17, 17, 17], [30, 17, 17, 30, 17, 17, 30],
-             [14, 17, 16, 16, 16, 17, 14], [30, 17, 17, 17, 17, 17, 30], [31, 16, 16, 30, 16, 16, 31],
-             [31, 16, 16, 30, 16, 16, 16], [14, 17, 16, 23, 17, 17, 15], [17, 17, 17, 31, 17, 17, 17],
-             [14,  4,  4,  4,  4,  4, 14], [ 7,  2,  2,  2,  2, 18, 12], [17, 18, 20, 24, 20, 18, 17],
-             [16, 16, 16, 16, 16, 16, 31], [17, 27, 21, 21, 17, 17, 17], [17, 25, 21, 19, 17, 17, 17],
-             [14, 17, 17, 17, 17, 17, 14], [30, 17, 17, 30, 16, 16, 16], [14, 17, 17, 17, 21, 18, 13],
-             [30, 17, 17, 30, 20, 18, 17], [15, 16, 16, 14,  1,  1, 30], [31,  4,  4,  4,  4,  4,  4],
-             [17, 17, 17, 17, 17, 17, 14], [17, 17, 17, 17, 17, 10,  4], [17, 17, 17, 21, 21, 21, 10],
-             [17, 17, 10,  4, 10, 17, 17], [17, 17, 10,  4,  4,  4,  4], [31,  1,  2,  4,  8, 16, 31],
-             [ 0,  4,  4, 31,  4,  4,  0], [ 0,  0,  0, 31,  0,  0,  0], [ 0,  0,  0,  0,  0, 12, 12],
-             [ 0,  0, 31,  0, 31,  0,  0],
-             [14, 17,  1,  2,  4,  0,  4]] :
---}}}
---{{{  pieces
-VAL square.size IS 24 :
-VAL board.edge  IS 4 :
--- half of the width in each row, for everything that comes from a lathe
-VAL turned IS [[0, 0, 0, 0, 0, 2, 3, 4, 4, 4, 3, 4, 2, 3, 3, 3, 4, 4, 5, 6, 7, 7, 0, 0],
-               [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-               [0, 1, 1, 2, 3, 4, 4, 4, 4, 3, 5, 2, 3, 3, 3, 3, 4, 4, 5, 6, 7, 7, 0, 0],
-               [0, 0, 8, 8, 7, 6, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 7, 7, 9, 9, 0, 0],
-               [0, 0, 0, 0, 8, 7, 7, 6, 5, 6, 3, 3, 3, 3, 3, 4, 4, 5, 6, 7, 8, 8, 0, 0],
-               [0, 1, 3, 1, 1, 5, 7, 7, 6, 5, 6, 3, 3, 3, 3, 4, 4, 5, 6, 7, 8, 8, 0, 0]] :
-VAL horse.left  IS [0, 0, 12, 11, 10, 9, 8, 7, 6, 5, 5, 6, 9, 10, 10, 9, 8, 7, 7, 6, 4, 4, 0, 0] :
-VAL horse.right IS [0, 0, 13, 15, 16, 17, 17, 18, 18, 18, 19, 19, 19, 19, 19, 19, 19, 18, 18, 18, 19, 19, 0, 0] :
---}}}
 
 --{{{  words of the windows
 VAL help.keys IS ["CURSOR", "ENTER ", "I     ", "G     ", "U     ", "N     ", "T     ", "L     ", "D     ", "M     ", "H ESC ", "Q     "] :
@@ -78,12 +47,12 @@ PROC letter.of (VAL BYTE letter, INT c)
 --}}}
 
 --{{{  PROC painter
-PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask, CHAN OF LINES out)
+PROC painter (VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask, CHAN OF LINES out)
   #USE "finepics.t8h"
   #INCLUDE "tbpoint.inc"
   #INCLUDE "tbmenu.inc"
-  INT x.size, y.size :                        -- of the picture
-  INT side :                                  -- of a square
+  VAL x.size IS x.most :                      -- of the picture
+  VAL y.size IS y.most :
   [x.most * y.most]BYTE picture :
   [y.most]INT left, right :                   -- changed part of each line
   [64]BYTE pieces, marks, new.pieces, new.marks :
@@ -101,7 +70,7 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
   INT open.window, lit :                      -- see PANEL.INC, bright line of the window
   BOOL icon.lit :                             -- the pointer is on the button
   BOOL held :                                 -- left button
-  INT board.x, board.y :                      -- the pointer in the picture of 320 x 200
+  INT board.x, board.y :                      -- the pointer as the game sees it, see logical
   INT press.x, press.y, press.square :
   INT dragged :                               -- square of the piece at the pointer, -1: none
   BOOL dropped :                              -- the button is up, the game has not yet answered
@@ -180,227 +149,15 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
           SKIP
   :
   --}}}
-  --{{{  PROC area
-  PROC area (VAL INT x, y, wide, high, colour)
-    SEQ
-      touch (x, y, wide, high)
-      SEQ j = y FOR high
-        SEQ i = (j * x.size) + x FOR wide
-          picture[i] := BYTE colour
-  :
-  --}}}
-  --{{{  PROC text
-  PROC text (VAL INT x, y, colour, paper, VAL []BYTE string)
-    -- 6 x 9 pixels for each character
-    SEQ
-      area (x, y, (SIZE string) * 6, 9, paper)
-      SEQ i = 0 FOR SIZE string
-        INT c :
-        SEQ
-          letter.of (string[i], c)
-          IF
-            c < 0
-              SKIP
-            TRUE
-              SEQ r = 0 FOR 7
-                VAL bits IS font[c][r] :
-                VAL at IS ((((y + r) + 1) * x.size) + x) + (i * 6) :
-                SEQ b = 0 FOR 5
-                  IF
-                    ((bits >> (4 - b)) /\ 1) <> 0
-                      picture[at + b] := BYTE colour
-                    TRUE
-                      SKIP
-  :
-  --}}}
-  --{{{  PROC piece
-  PROC piece ([]BYTE on, VAL INT wide, x0, y0, code)
-    VAL kind IS (code /\ 7) - 1 :
-    VAL ramp IS p.white + ((code >> 3) * p.black) :
-    VAL round IS [2, 3, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1] :
-    SEQ r = 0 FOR square.size
-      VAL at IS ((y0 + r) * wide) + x0 :
-      INT a, b :
-      SEQ
-        IF
-          kind = (knight - 1)
-            SEQ
-              a := horse.left[r]
-              b := horse.right[r] + 1
-              IF
-                b = 1
-                  b := 0
-                TRUE
-                  SKIP
-          TRUE
-            SEQ
-              a := 12 - turned[kind][r]
-              b := 12 + turned[kind][r]
-        IF
-          b > a
-            SEQ
-              SEQ i = a FOR b - a
-                INT tone :
-                SEQ
-                  tone := round[((i - a) * 12) / (b - a)]
-                  IF
-                    (kind = (rook - 1)) AND ((r > 5) AND (r < 17))
-                      --{{{  Seule
-                      IF
-                        ((i - a) /\ 1) = 1
-                          tone := tone - 1
-                        TRUE
-                          SKIP
-                      --}}}
-                    (kind = (knight - 1)) AND ((r < 18) AND ((i > (b - 5)) AND ((r /\ 1) = 0)))
-                      tone := 1                       -- mane
-                    r > 18
-                      IF
-                        (r = 20) AND (tone < 5)
-                          tone := tone + 1
-                        TRUE
-                          SKIP
-                    TRUE
-                      SKIP
-                  IF
-                    tone < 1
-                      tone := 1
-                    TRUE
-                      SKIP
-                  on[at + i] := BYTE (ramp + tone)
-              -- outline
-              IF
-                a > 0
-                  on[(at + a) - 1] := BYTE ramp
-                TRUE
-                  SKIP
-              IF
-                b < square.size
-                  on[at + b] := BYTE ramp
-                TRUE
-                  SKIP
-          TRUE
-            SKIP
-        --{{{  details
-        IF
-          (kind = (knight - 1)) AND ((r = 7) OR (r = 8))
-            on[at + 11] := BYTE ramp             -- eye
-          (kind = (knight - 1)) AND (r = 10)
-            on[at + 6] := BYTE ramp              -- nostril
-          (kind = (bishop - 1)) AND ((r >= 4) AND (r <= 7))
-            on[at + (17 - r)] := BYTE ramp       -- slit
-          (kind = (queen - 1)) AND (r = 2)
-            SEQ i = 0 FOR 5
-              on[at + (3 + (i * 4))] := BYTE (ramp + 5)
-          (kind = (queen - 1)) AND ((r = 3) OR (r = 4))
-            SEQ i = 0 FOR 4
-              SEQ
-                on[at + (3 + (i * 4))] := BYTE (ramp + 3)
-                on[at + (7 + (i * 4))] := BYTE (ramp + 3)
-                IF
-                  r = 4
-                    on[at + (5 + (i * 4))] := BYTE ramp
-                  TRUE
-                    SKIP
-          TRUE
-            SKIP
-        --}}}
-  :
-  --}}}
-  --{{{  PROC square
-  PROC square (VAL INT n)
-    VAL col IS n /\ 7 :
-    VAL row IS n >> 3 :
-    VAL x IS board.edge + (col * square.size) :
-    VAL y IS board.edge + (row * square.size) :
-    VAL mark IS INT marks[n] :
-    VAL odd IS (col + row) /\ 1 :
-    INT base :
-    SEQ
-      --{{{  marble
-      IF
-        (mark /\ k.chosen) <> 0
-          base := p.chosen + (odd * 4)
-        (mark /\ k.last) <> 0
-          base := p.last + (odd * 4)
-        TRUE
-          base := p.light + (odd * 4)
-      touch (x, y, square.size, square.size)
-      SEQ j = 0 FOR square.size
-        VAL at IS ((y + j) * x.size) + x :
-        SEQ i = 0 FOR square.size
-          VAL u IS (i + (n * 37)) + (j >> 1) :
-          VAL v IS (u + ((j * j) >> 5)) /\ 31 :
-          VAL grain IS [0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 3, 1, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 2, 0] :
-          picture[at + i] := BYTE (base + grain[v])
-      --}}}
-      IF
-        (pieces[n] <> 0(BYTE)) AND (n <> dragged)
-          piece (picture, x.size, x, y, INT pieces[n])
-        TRUE
-          SKIP
-      --{{{  frames
-      INT frame :
-      SEQ
-        frame := 0
-        IF
-          (mark /\ k.check) <> 0
-            frame := p.check
-          TRUE
-            SKIP
-        IF
-          (mark /\ k.idea) <> 0
-            frame := p.gold
-          TRUE
-            SKIP
-        IF
-          (mark /\ k.cursor) <> 0
-            frame := p.cursor
-          TRUE
-            SKIP
-        IF
-          frame <> 0
-            SEQ
-              area (x, y, square.size, 2, frame)
-              area (x, (y + square.size) - 2, square.size, 2, frame)
-              area (x, y, 2, square.size, frame)
-              area ((x + square.size) - 2, y, 2, square.size, frame)
-          TRUE
-            SKIP
-      IF
-        (mark /\ k.target) = 0
-          SKIP
-        pieces[n] = 0(BYTE)
-          SEQ
-            area (x + 10, y + 9, 4, 6, p.target)
-            area (x + 9, y + 10, 6, 4, p.target)
-        TRUE
-          SEQ
-            area (x + 2, y + 2, 4, 4, p.target)
-            area (x + 18, y + 2, 4, 4, p.target)
-            area (x + 2, y + 18, 4, 4, p.target)
-            area (x + 18, y + 18, 4, 4, p.target)
-      --}}}
-  :
-  --}}}
   #INCLUDE "fine.inc"
-  --{{{  PROC draw.square
-  PROC draw.square (VAL INT n)
-    IF
-      fine
-        f.square (n)
-      TRUE
-        square (n)
-  :
-  --}}}
   --{{{  PROC carry
   PROC carry ()
     -- the piece hangs at the pointer
     SEQ
-      hurry (carry.x, carry.y, side, side)
-      carry.x := mouse.x - (side / 2)
-      carry.y := mouse.y - (side / 2)
-      hurry (carry.x, carry.y, side, side)
+      hurry (carry.x, carry.y, f.side, f.side)
+      carry.x := mouse.x - (f.side / 2)
+      carry.y := mouse.y - (f.side / 2)
+      hurry (carry.x, carry.y, f.side, f.side)
   :
   --}}}
   --{{{  PROC lift
@@ -411,11 +168,7 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
     INT nearby :
     SEQ
       nearby := 10
-      IF
-        fine
-          nearby := 40
-        TRUE
-          SKIP
+      nearby := 40
       IF
         (NOT held) OR (covered OR ((dragged >= 0) OR (press.square < 0)))
           SKIP
@@ -426,17 +179,10 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
         TRUE
           SEQ
             dragged := press.square
-            IF
-              fine
-                f.lift (INT pieces[dragged])
-              TRUE
-                SEQ
-                  SEQ i = 0 FOR SIZE carried
-                    carried[i] := #FF(BYTE)
-                  piece (carried, square.size, 0, 0, INT pieces[dragged])
-            draw.square (dragged)
-            carry.x := mouse.x - (side / 2)
-            carry.y := mouse.y - (side / 2)
+            f.lift (INT pieces[dragged])
+            f.square (dragged)
+            carry.x := mouse.x - (f.side / 2)
+            carry.y := mouse.y - (f.side / 2)
             carry ()
   :
   --}}}
@@ -449,12 +195,12 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
           old := dragged
           dragged := -1
           dropped := FALSE
-          hurry (carry.x, carry.y, side, side)
+          hurry (carry.x, carry.y, f.side, f.side)
           IF
             covered
               SKIP
             TRUE
-              draw.square (old)
+              f.square (old)
       TRUE
         SKIP
   :
@@ -468,36 +214,15 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
           paper := p.edge
         TRUE
           paper := p.panel
-      IF
-        fine
-          f.help.line (i, paper)
-        TRUE
-          SEQ
-            area (help.left, help.top + (i * help.step), help.wide, help.step, paper)
-            text (18, help.top + (i * help.step), p.gold, paper, help.keys[i])
-            text (69, help.top + (i * help.step), p.text, paper, help.what[i])
+      f.help.line (i, paper)
       --{{{  a box for what is on or off
       VAL key IS help.key[i] :
-      INT x, y, size, ink :
       IF
         (key = key.turn) OR ((key = key.demo) OR (key = key.sound))
           VAL on IS ((key = key.turn) AND black.below) OR (((key = key.demo) AND demo) OR ((key = key.sound) AND sound)) :
-          SEQ
-            x := 59
-            y := (help.top + (i * help.step)) + 1
-            size := 7
-            ink := p.text
-            IF
-              fine
-                SEQ
-                  x := 142
-                  y := f.y (help.top + (i * help.step)) + 3
-                  size := 15
-                  ink := f.colour (p.text)
-              TRUE
-                SKIP
-            SEQ j = y FOR size
-              tb.menu.box ([picture FROM j * x.size FOR x.size], 0, j, x, y, size, on, ink, -1)
+          VAL y IS f.y (help.top + (i * help.step)) + 3 :
+          SEQ j = y FOR 15
+            tb.menu.box ([picture FROM j * x.size FOR x.size], 0, j, 142, y, 15, on, f.colour (p.text), -1)
         TRUE
           SKIP
       --}}}
@@ -506,20 +231,7 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
   --{{{  PROC help
   PROC help ()
     SEQ
-      IF
-        fine
-          f.help ()
-        TRUE
-          SEQ
-            area (10, 8, 180, 184, p.gold)
-            area (12, 10, 176, 180, p.panel)
-            text (18, 13, p.gold, p.panel, "TRANSPUTER CHESS")
-            text (18, 136, p.dim, p.panel, "ENTER MAKES THE BOX MOVE NOW")
-            SEQ i = 0 FOR SIZE help.colour
-              SEQ
-                area (18, 148 + (i * 10), 36, 8, (p.cell + 1) + i)
-                text (60, 147 + (i * 10), p.text, p.panel, help.colour[i])
-            text (18, 178, p.dim, p.panel, "MASTER = LOAD IN PERCENT")
+      f.help ()
       lit := -1
       SEQ i = 0 FOR SIZE help.key
         help.line (i)
@@ -529,7 +241,6 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
   --{{{  PROC question.line
   PROC question.line (VAL INT i)
     -- YES or NO
-    VAL y IS ask.top + (i * ask.step) :
     INT paper :
     SEQ
       IF
@@ -537,27 +248,13 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
           paper := p.edge
         TRUE
           paper := p.panel
-      IF
-        fine
-          f.question.line (i, paper)
-        TRUE
-          SEQ
-            area (ask.left, y, ask.wide, ask.step, paper)
-            text (41, y + 3, p.gold, paper, ask.keys[i])
-            text (89, y + 3, p.text, paper, ask.what[i])
+      f.question.line (i, paper)
   :
   --}}}
   --{{{  PROC question
   PROC question (VAL [20]BYTE string)
     SEQ
-      IF
-        fine
-          f.question (string)
-        TRUE
-          SEQ
-            area (30, 70, 140, 60, p.gold)
-            area (32, 72, 136, 56, p.panel)
-            text (41, 79, p.text, p.panel, string)
+      f.question (string)
       lit := -1
       SEQ i = 0 FOR ask.lines
         question.line (i)
@@ -577,14 +274,7 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
           SEQ
             paper := p.edge
             ink := p.gold
-      IF
-        fine
-          f.icon (paper, ink)
-        TRUE
-          SEQ
-            area (icon.left, icon.top, icon.wide, icon.high, paper)
-            SEQ i = 0 FOR 3
-              area (icon.left + 3, (icon.top + 2) + (i * 3), icon.wide - 6, 1, ink)
+      f.icon (paper, ink)
   :
   --}}}
 
@@ -656,7 +346,7 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
           SKIP
       mouse.x := mouse.new /\ #3FF
       mouse.y := (mouse.new >> 10) /\ #1FF
-      logical (fine, mouse.x, mouse.y, board.x, board.y)
+      logical (mouse.x, mouse.y, board.x, board.y)
       mouse.new := 0
       hurry (mouse.x, mouse.y, tb.arrow.x, tb.arrow.y)
       lift ()
@@ -681,7 +371,7 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
             press.y := (mouse >> 10) /\ #1FF
             INT x, y :
             SEQ
-              logical (fine, press.x, press.y, x, y)
+              logical (press.x, press.y, x, y)
               press.square := square.at ((y << 9) \/ x)
         (NOT down) AND held
           dropped := dragged >= 0
@@ -695,9 +385,9 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
     -- piece and pointer are not in the picture, they are put into the lines on their way
     SEQ
       IF
-        (dragged >= 0) AND ((y >= carry.y) AND (y < (carry.y + side)))
-          VAL from IS (y - carry.y) * side :
-          SEQ i = 0 FOR side
+        (dragged >= 0) AND ((y >= carry.y) AND (y < (carry.y + f.side)))
+          VAL from IS (y - carry.y) * f.side :
+          SEQ i = 0 FOR f.side
             VAL x IS carry.x + i :
             IF
               (carried[from + i] <> #FF(BYTE)) AND ((x >= 0) AND (x < x.size))
@@ -708,11 +398,7 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
           SKIP
       IF
         mouse.x >= 0
-          IF
-            fine
-              tb.pointer (line, 0, y, mouse.x, mouse.y, f.black, f.colour (p.ink))
-            TRUE
-              tb.pointer (line, 0, y, mouse.x, mouse.y, p.black, p.ink)
+          tb.pointer (line, 0, y, mouse.x, mouse.y, f.black, f.colour (p.ink))
         TRUE
           SKIP
   :
@@ -731,56 +417,24 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
       name[1] := BYTE ((INT '1') + ((move >> 4) /\ 7))
       name[2] := BYTE ((INT 'A') + ((move >> 7) /\ 7))
       name[3] := BYTE ((INT '1') + ((move >> 11) /\ 7))
-      IF
-        fine
-          f.cell (x, y, cell.wide, cell.high, kind, name)
-        TRUE
-          SEQ
-            area (x, y, cell.wide - 2, cell.high - 1, p.cell + kind)
-            IF
-              columns > 3
-                SKIP                       -- only the colour
-              kind = 0
-                area (x + 17, y + 4, 4, 2, p.edge)
-              TRUE
-                text (x + 7, y, p.ink, p.cell + kind, name)
+      f.cell (x, y, cell.wide, cell.high, kind, name)
   :
   --}}}
 
   SEQ
     --{{{  init
-    IF
-      fine
-        SEQ
-          x.size := x.most
-          y.size := y.most
-          side := f.side
-          cell.left := f.panel
-          cell.top := 238
-      TRUE
-        SEQ
-          x.size := 320
-          y.size := 200
-          side := square.size
-          cell.left := 200
-          cell.top := 99
+    cell.left := f.panel
+    cell.top := 238
     IF
       workers <= 27
         SEQ
           columns := 3
-          cell.high := 11
+          cell.high := 26
       TRUE
         SEQ
           columns := 6
-          cell.high := 9
-    cell.wide := 120 / columns
-    IF
-      fine
-        SEQ
-          cell.wide := 162 / columns
-          cell.high := (cell.high * 12) / 5
-      TRUE
-        SKIP
+          cell.high := 21
+    cell.wide := 162 / columns
     covered := FALSE
     quit := FALSE
     slide := 0
@@ -806,23 +460,16 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
       SEQ
         left[j] := x.size
         right[j] := 0
-    IF
-      fine
-        SEQ
-          fine.pictures (f.pieces, f.span, f.planks, f.font)
-          f.area (0, 0, x.size, y.size, p.panel)
-          f.area (0, 0, 474, y.size, p.edge)
-          f.turned := FALSE
-          f.labels ()
-      TRUE
-        SEQ
-          area (0, 0, x.size, y.size, p.panel)
-          area (0, 0, 200, y.size, p.edge)
+    fine.pictures (f.pieces, f.span, f.planks, f.font)
+    f.area (0, 0, x.size, y.size, p.panel)
+    f.area (0, 0, 474, y.size, p.edge)
+    f.turned := FALSE
+    f.labels ()
     SEQ i = 0 FOR 64
       SEQ
         pieces[i] := 0(BYTE)
         marks[i] := 0(BYTE)
-        draw.square (i)
+        f.square (i)
     SEQ i = 0 FOR workers
       SEQ
         cell.kind[i] := 0
@@ -845,7 +492,7 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
                   SEQ
                     dragged := -1
                     dropped := FALSE
-                    hurry (carry.x, carry.y, square.size, square.size)
+                    hurry (carry.x, carry.y, f.side, f.side)
                 TRUE
                   old := -1
               --}}}
@@ -859,7 +506,7 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
                         covered
                           SKIP                -- painted when the window disappears
                         TRUE
-                          draw.square (i)
+                          f.square (i)
                   TRUE
                     SKIP
               IF
@@ -870,11 +517,7 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
           INT x, y, colour, size :
           [40]BYTE string :
           s.text; x; y; colour; size::string
-            IF
-              fine
-                f.text (f.panel + (((x - 200) * 4) / 3), (y * 12) / 5, colour, p.panel, [string FROM 0 FOR size])
-              TRUE
-                text (x, y, colour, p.panel, [string FROM 0 FOR size])
+            f.text (f.panel + (((x - 200) * 4) / 3), (y * 12) / 5, colour, p.panel, [string FROM 0 FOR size])
           INT line :
           s.line; line
             INT old :
@@ -898,7 +541,7 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
               demo := (turned /\ 2) <> 0
               black.below := (turned /\ 1) <> 0
               IF
-                fine AND (f.turned <> ((turned /\ 1) <> 0))
+                f.turned <> ((turned /\ 1) <> 0)
                   SEQ
                     f.turned := NOT f.turned
                     f.labels ()
@@ -917,7 +560,7 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
               IF
                 covered
                   SEQ i = 0 FOR 64
-                    draw.square (i)
+                    f.square (i)
                 TRUE
                   SKIP
               covered := window <> no.window
@@ -944,16 +587,10 @@ PROC painter (VAL BOOL fine, VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask
             quit := TRUE
           INT v :
           s.scale; v
-            IF
-              fine
-                VAL high IS (v * 7) / 3 :
-                SEQ
-                  f.area (466, f.edge, 6, f.board - high, p.cell)
-                  f.area (466, (f.edge + f.board) - high, 6, high, p.text)
-              TRUE
-                SEQ
-                  area (197, 4, 3, 192 - v, p.black + 2)
-                  area (197, 196 - v, 3, v, p.white + 4)
+            VAL high IS (v * 7) / 3 :
+            SEQ
+              f.area (466, f.edge, 6, f.board - high, p.cell)
+              f.area (466, (f.edge + f.board) - high, 6, high, p.text)
         INT any :
         ask ? any
           SEQ

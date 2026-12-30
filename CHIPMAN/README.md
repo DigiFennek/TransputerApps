@@ -27,7 +27,7 @@ of the nest, and it is not scared any more.
 ## Start
 
     cd BIN
-    CHIPMAN
+    iserver /sb chipman.btl
 
 | Key                      | Action                       |
 |--------------------------|------------------------------|

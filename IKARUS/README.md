@@ -12,9 +12,9 @@ transputers of the box draw together.
 ## Start
 
     cd BIN
-    IKARUS
+    iserver /sb ikarus.btl
 
-`IKARUS OTHER` starts with `OTHER.SCN` instead of `IKARUS.SCN`.
+With `other` behind it, it starts with `OTHER.SCN` instead of `IKARUS.SCN`.
 
 | Mouse, keys             |                                                  |
 |-------------------------|--------------------------------------------------|

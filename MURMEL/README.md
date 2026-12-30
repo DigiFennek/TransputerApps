@@ -7,7 +7,7 @@ the box calculate the picture with ray tracing, the ball mirrors what is around 
 ![MURMEL](MURMEL.PNG)
 
     cd BIN
-    MURMEL
+    iserver /sb murmel.btl
 
 640 x 480 with 256 colours, the graphics card needs a VESA BIOS. The root transputer needs
 1 MB, there must be at least one more, and all of them T8.
