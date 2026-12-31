@@ -11,7 +11,7 @@ if exist failed.txt del failed.txt
 if not "%1"=="" call ..\build.bat /one %1
 if not "%1"=="" goto built
 for %%d in (tbfind tbstart tbtiles tbvga tbvesa tbpost) do call ..\build.bat /one %%d
-for %%d in (tbmouse tbpoint tbmenu tbesc tbsound tbexit) do call ..\build.bat /one %%d
+for %%d in (tbmouse tbpoint tbfont tbmenu tbesc tbsound tbexit) do call ..\build.bat /one %%d
 :built
 set ISEARCH=%TBOLD%
 set TBOLD=

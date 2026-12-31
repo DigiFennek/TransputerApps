@@ -69,6 +69,7 @@ PROC game (CHAN OF SP fs, ts,
   #INCLUDE "music.inc"
   #INCLUDE "tbesc.inc"
   #INCLUDE "iserver.inc"
+  #INCLUDE "tbfont.inc"
   #INCLUDE "painter.inc"
   #INCLUDE "tbmenu.inc"
   #INCLUDE "menu.inc"

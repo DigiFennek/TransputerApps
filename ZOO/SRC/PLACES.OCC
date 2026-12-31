@@ -1,0 +1,63 @@
+-- PLACES.OCC - the plan of the zoo: every transputer gets a pen beside its real neighbours
+-- A part of its own, so that the compiler has enough memory
+
+#INCLUDE "protocol.inc"
+#INCLUDE "tbnet.inc"
+
+PROC find.places (VAL [][n.size]INT net, VAL INT found, [tb.max][2]INT place,
+                  [rows][cols]INT pen.at, INT pens, [tb.max][4]INT neighbour)
+  #INCLUDE "grid.inc"
+  [max.roads][r.size]INT roads :
+  [tb.max][n.size]INT part :
+  INT count, near, pairs, all :
+  SEQ
+    all := found
+    IF
+      all > (cols * rows)
+        all := cols * rows
+      TRUE
+        SKIP
+    --{{{  forget the wires to those who get no place
+    SEQ i = 0 FOR all
+      SEQ
+        part[i] := net[i]
+        SEQ k = 0 FOR 4
+          IF
+            (part[i][n.wires + k] >> 2) >= all
+              part[i][n.wires + k] := w.open
+            TRUE
+              SKIP
+    --}}}
+    find.roads ([part FROM 0 FOR all], roads, count)
+    grid.map ([roads FROM 0 FOR count], all, 1, cols, rows, place, near, pairs)
+    SEQ r = 0 FOR rows
+      SEQ c = 0 FOR cols
+        pen.at[r][c] := nobody
+    pens := all - 1
+    SEQ i = 0 FOR all
+      pen.at[place[i][1]][place[i][0]] := i - 1
+    pen.at[place[0][1]][place[0][0]] := hut
+    --{{{  who is behind the gates? Only where there is a real wire
+    SEQ w = 0 FOR pens
+      VAL c IS place[w + 1][0] :
+      VAL r IS place[w + 1][1] :
+      SEQ s = 0 FOR 4
+        VAL c1 IS c + [-1, 1, 0, 0][s] :
+        VAL r1 IS r + [0, 0, -1, 1][s] :
+        SEQ
+          neighbour[w][s] := nobody
+          IF
+            ((c1 < 0) OR (c1 >= cols)) OR ((r1 < 0) OR (r1 >= rows))
+              SKIP
+            pen.at[r1][c1] < 0
+              SKIP
+            TRUE
+              SEQ k = 0 FOR 4
+                VAL wire IS part[w + 1][n.wires + k] :
+                IF
+                  (wire >= 0) AND ((wire >> 2) = (pen.at[r1][c1] + 1))
+                    neighbour[w][s] := pen.at[r1][c1]
+                  TRUE
+                    SKIP
+    --}}}
+:

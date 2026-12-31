@@ -4,6 +4,15 @@
 --   back   with gates, plates, spikes and loose floors as they are now
 --   world  with the novice and everything that flies. This goes to the screen
 
+VAL heart IS [".11.11.", "1211111", "1111111", ".11111.", "..111..", "...1..."] :
+
+--{{{  PROC write
+PROC write ([world.y][world.x]BYTE picture, VAL []BYTE string, VAL INT x, y, colour)
+  SEQ j = 0 FOR tb.font.high[tb.font.plain]
+    tb.font.write (picture[y + j], x, j, colour, string, tb.font.plain)
+:
+--}}}
+
 --{{{  PROC game
 PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOOL child)
   VAL ticks.per.second IS 15625 :
@@ -712,63 +721,47 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
   --}}}
   --}}}
   --{{{  menu
-  VAL menu.text IS ["Continue            ESC", "Back to the last room R", "Level from the start  L",
-                    "Show how it goes      D",
-                    "Next level            N", "Level before          B", "Sound                 M",
-                    "Pictures per second   T", "End                   Q"] :
+  VAL menu.text IS ["CONTINUE            ESC", "BACK TO THE LAST ROOM R", "LEVEL FROM THE START  L",
+                    "SHOW HOW IT GOES      D",
+                    "NEXT LEVEL            N", "LEVEL BEFORE          B", "SOUND                 M",
+                    "PICTURES PER SECOND   T", "END                   Q"] :
   VAL menu.keys IS [#01, #13, #26, #20, #31, #30, #32, #14, #10] :
   VAL menu.lines IS SIZE menu.text :
-  VAL menu.sound IS 6 :              -- these two lines have a box, TBMENU.INC paints it
+  VAL menu.sound IS 6 :              -- these two lines have a box
   VAL menu.speed IS 7 :
-  VAL box.wide  IS 16 :
-  VAL menu.wide IS box.wide + ((SIZE menu.text[0]) * 6) :
-  INT menu.line, menu.still :        -- how many pictures without a change
-  INT mouse.x, mouse.y, buttons :    -- in the menu
+  INT menu.pick :                    -- a line that was clicked, tb.menu.none: no click
+  BOOL menu.there :                  -- TBMENU.INC has it
+  INT menu.still :                   -- how many pictures without a change
+  INT mouse.x, mouse.y :             -- in the menu
   INT armed :                        -- of the demo: so many ticks without a key
   INT played, accidents :            -- ticks in all levels, for the end
   BOOL ending :                      -- the last level is done
+  --{{{  PROC look.menu
+  PROC look.menu ()
+    -- it is open: does the library know it? And what is on
+    SEQ
+      IF
+        menu.there
+          SKIP
+        TRUE
+          SEQ
+            menu.there := TRUE
+            menu.pick := tb.menu.none
+            tb.menu.start ("ABBEY", c.box, c.text, c.bright)
+            SEQ n = 0 FOR menu.lines
+              tb.menu.add (menu.text[n], menu.keys[n], tb.menu.plain)
+            tb.menu.open (world.x, room.y, 1, 13)
+      tb.menu.set (menu.sound, sound)
+      tb.menu.set (menu.speed, show.speed)
+  :
+  --}}}
   --{{{  PROC paint.menu
   PROC paint.menu ()
-    VAL x IS (world.x - (menu.wide + 16)) / 2 :
-    VAL y IS 28 :
-    VAL high IS (menu.lines * 13) + 11 :
     SEQ
-      SEQ j = y FOR high
-        SEQ
-          SEQ i = x FOR menu.wide + 16
-            world[j][i] := BYTE c.box
-          world[j][x] := BYTE c.dim
-          world[j][x + (menu.wide + 15)] := BYTE c.dim
-      SEQ i = x FOR menu.wide + 16
-        SEQ
-          world[y][i] := BYTE c.dim
-          world[(y + high) - 1][i] := BYTE c.dim
-      SEQ n = 0 FOR menu.lines
-        VAL top IS (y + 8) + (n * 13) :
-        INT ink :
-        SEQ
-          ink := c.text
-          IF
-            n = menu.line
-              ink := c.bright
-            TRUE
-              SKIP
-          write (world, menu.text[n], (x + 8) + box.wide, top, ink)
-          IF
-            (n = menu.sound) OR (n = menu.speed)
-              BOOL on :
-              SEQ
-                on := show.speed
-                IF
-                  n = menu.sound
-                    on := sound
-                  TRUE
-                    SKIP
-                SEQ j = top - 1 FOR 9
-                  tb.menu.box (world[j], 0, j, x + 8, top - 1, 9, on, ink, -1)
-            TRUE
-              SKIP
-      touch (x, y, menu.wide + 16, high)
+      look.menu ()
+      SEQ j = tb.menu.y FOR tb.menu.high
+        tb.menu.paint (world[j], 0, j)
+      touch (tb.menu.x, tb.menu.y, tb.menu.wide, tb.menu.high)
   :
   --}}}
   --{{{  PROC paint.pointer
@@ -795,33 +788,20 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
     -- the line below the pointer is chosen, a click uses it
     INT line :
     SEQ
-      line := -1
+      look.menu ()
+      tb.menu.point (x, y, pressed, line)
       IF
-        ((x > ((world.x - (menu.wide + 16)) / 2)) AND (x < ((world.x + (menu.wide + 16)) / 2))) AND ((y >= 34) AND (y < (34 + (menu.lines * 13))))
-          line := (y - 34) / 13
-        TRUE
+        line = tb.menu.none
           SKIP
+        TRUE
+          menu.pick := line
       IF
         (x = mouse.x) AND (y = mouse.y)
           SKIP
         TRUE
-          SEQ
-            menu.still := 0
-            IF
-              (line >= 0) AND (mouse.x >= 0)
-                menu.line := line
-              TRUE
-                SKIP
+          menu.still := 0
       mouse.x := x
       mouse.y := y
-      IF
-        (((pressed /\ (~ buttons)) /\ 1) <> 0) AND (line >= 0)
-          SEQ
-            menu.line := line
-            menu.key := #1C
-        TRUE
-          SKIP
-      buttons := pressed
   :
   --}}}
   --{{{  PROC paint.end
@@ -876,25 +856,32 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
     -- one key
     INT chosen :
     SEQ
-      chosen := -1
-      CASE menu.key
-        #48, #11
-          menu.line := (menu.line + (menu.lines - 1)) \ menu.lines
-        #50, #1F
-          menu.line := (menu.line + 1) \ menu.lines
-        #1C, #39
-          chosen := menu.line
-        ELSE
+      chosen := tb.menu.none
+      IF
+        NOT menu                             -- a key of the menu, but without the menu
           SEQ n = 0 FOR menu.lines
             IF
               menu.key = menu.keys[n]
                 chosen := n
               TRUE
                 SKIP
+        menu.pick <> tb.menu.none
+          chosen := menu.pick
+        TRUE
+          SEQ
+            look.menu ()
+            CASE menu.key
+              #11                            -- W
+                tb.menu.press (#48, chosen)
+              #1F                            -- S
+                tb.menu.press (#50, chosen)
+              ELSE
+                tb.menu.press (menu.key, chosen)
       menu.key := -1
+      menu.pick := tb.menu.none
       menu.still := 0
       CASE chosen
-        0
+        0, tb.menu.esc, tb.menu.beside
           menu := FALSE
         1
           SEQ
@@ -932,7 +919,7 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
           SKIP
         TRUE
           SEQ
-            menu.line := 0
+            menu.there := FALSE
             SEQ i = 0 FOR 128
               SEQ
                 down[i] := FALSE
@@ -1001,7 +988,8 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
     running := TRUE
     menu := FALSE
     menu.key := -1
-    menu.line := 0
+    menu.there := FALSE
+    menu.pick := tb.menu.none
     menu.still := 0
     show.speed := FALSE
     speed := 0
@@ -1151,9 +1139,7 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
                   menu
                     SKIP
                   TRUE
-                    SEQ                          -- the next menu begins without a pointer
-                      mouse.x := -1
-                      buttons := 3
+                    mouse.x := -1                -- the next menu begins without a pointer
           last.at := key.at
           last.shift.at := shift.at
           last.mouse.at := mouse.at
@@ -1271,7 +1257,6 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
         reply.size[j.mouse] := reply.size[j.shift]
         mouse.x := -1
         mouse.y := 0
-        buttons := 3
         armed := 0
         no.demo := 0
         screen := 1
@@ -1305,7 +1290,8 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
                 SEQ                              -- Q only asks, Q or Enter ends the game
                   menu := TRUE
                   menu.key := -1
-                  menu.line := menu.lines - 1
+                  look.menu ()
+                  tb.menu.choose (menu.lines - 1)
               (ticks < 10) AND (NOT ending)
                 menu.key := -1                   -- still that for the level before
               TRUE
@@ -1378,7 +1364,7 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
                 SEQ
                   collected := 0
                   IF
-                    menu.key >= 0
+                    (menu.key >= 0) OR (menu.pick <> tb.menu.none)
                       use.menu (again)
                     TRUE
                       menu.still := menu.still + 1

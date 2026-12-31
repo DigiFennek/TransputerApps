@@ -236,7 +236,7 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
   INT box.x, box.y, box.wide, box.high :     -- the part of figure that is not empty
   [pose.x]INT new.left, new.right :
   [slots][4]INT area :
-  VAL under.size IS 32200 :          -- what is under the figures, one after the other
+  VAL under.size IS 35000 :          -- what is under the figures, one after the other
   [under.size]BYTE under :
   [slots]INT under.at :
   INT under.used :
@@ -567,35 +567,10 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
                     letters[which][j][i] := 0(BYTE)
                   TRUE
                     letters[which][j][i] := BYTE c.shadow
-            SEQ k = 0 FOR n
-              VAL at IS 3 + (k * 6) :
-              INT number :
+            SEQ j = 0 FOR tb.font.high[tb.font.plain]
               SEQ
-                number := INT text[k]
-                IF
-                  (number >= (INT 'A')) AND (number <= (INT 'Z'))
-                    number := (number - (INT 'A')) + 10
-                  (number >= (INT '0')) AND (number <= (INT '9'))
-                    number := number - (INT '0')
-                  number = (INT '.')
-                    number := 38
-                  number = (INT '?')
-                    number := 40
-                  TRUE
-                    number := -1
-                IF
-                  number < 0
-                    SKIP
-                  TRUE
-                    SEQ j = 0 FOR 7
-                      SEQ i = 0 FOR 5
-                        IF
-                          ((font[number][j] >> (4 - i)) /\ 1) <> 0
-                            SEQ
-                              letters[which][j + 2][at + i] := BYTE c.text
-                              letters[which][j + 3][(at + i) + 1] := BYTE c.shadow
-                          TRUE
-                            SKIP
+                tb.font.write (letters[which][j + 3], 4, j, c.shadow, [text FROM 0 FOR n], tb.font.plain)
+                tb.font.write (letters[which][j + 2], 3, j, c.text, [text FROM 0 FOR n], tb.font.plain)
       left := view.left + x
       IF
         x < 0
@@ -616,7 +591,8 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
   --{{{  PROC paint.menu
   -- While the menu is open the picture stands still: it stays in world as it is, and only
   -- the lines of the menu that change and the pointer are painted again
-  INT menu.line :
+  INT menu.pick :                    -- a line that was clicked, tb.menu.none: no click
+  BOOL menu.there :                  -- TBMENU.INC has it
   BOOL frozen :                      -- the picture with the menu is in world
   INT under.frozen :
   [menu.lines]INT line.look :        -- how each line looks in world, 0: no menu
@@ -635,11 +611,32 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
       RESULT result
   :
   --}}}
+  --{{{  PROC look.menu
+  PROC look.menu ()
+    -- it is open: does the library know it? And what is on
+    SEQ
+      IF
+        menu.there
+          SKIP
+        TRUE
+          SEQ
+            menu.there := TRUE
+            menu.pick := tb.menu.none
+            tb.menu.start ("DOLPHIN", c.shadow, c.text, c.text)
+            SEQ n = 0 FOR menu.lines
+              tb.menu.add (menu.text[n], menu.codes[n], tb.menu.plain)
+            SEQ n = 4 FOR 7
+              tb.menu.set (n, is.on (n))
+            tb.menu.open (view.x, view.y, 1, 11)
+      tb.menu.set (1, sound)
+      tb.menu.set (2, show.speed)
+  :
+  --}}}
   --{{{  INT FUNCTION look.of
   INT FUNCTION look.of (VAL INT n)
     INT result :
     VALOF
-      result := (1 + (INT (n = menu.line))) + (2 * (INT is.on (n)))
+      result := (1 + (INT (n = tb.menu.chosen))) + (2 * (INT is.on (n)))
       RESULT result
   :
   --}}}
@@ -654,87 +651,35 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
   --}}}
   --{{{  PROC menu.rows
   PROC menu.rows (VAL INT n, INT from, number)
-    -- which rows belong to this line, the first and the last one have the edge
+    -- which rows belong to this line. The first one has the title, the last one the edge
     SEQ
-      from := (n * 12) + 3
-      number := 12
+      from := tb.menu.head + (n * tb.menu.step)
+      number := tb.menu.step
       IF
         n = 0
           SEQ
+            number := from + number
             from := 0
-            number := 15
         n = (menu.lines - 1)
-          number := 16
+          number := tb.menu.high - from
         TRUE
           SKIP
   :
   --}}}
   --{{{  PROC paint.line
   PROC paint.line (VAL INT n)
-    VAL left IS area[s.menu][0] :
-    VAL top IS area[s.menu][1] :
-    VAL wide IS area[s.menu][2] :
-    VAL high IS area[s.menu][3] :
-    [menu.x]BYTE plain :
-    [menu.wide]BYTE text :
     INT from, number :
     SEQ
       menu.rows (n, from, number)
       SEQ j = from FOR number
-        VAL here IS (n = menu.line) AND ((j >= ((n * 12) + 3)) AND (j < ((n * 12) + 15))) :
-        INT colour :
-        SEQ
-          colour := c.shadow
-          IF
-            (j = 0) OR (j = (high - 1))
-              colour := c.text
-            here
-              colour := c.body + 3
-            TRUE
-              SKIP
-          SEQ i = 0 FOR wide
-            plain[i] := BYTE colour
-          plain[0] := BYTE c.text
-          plain[wide - 1] := BYTE c.text
-          [world[top + j] FROM left FOR wide] := [plain FROM 0 FOR wide]
-      text := menu.text[n]
-      IF
-        ((n = 0) OR (n = 3)) OR (n = (menu.lines - 1))
-          SKIP                               -- it only does something: no box
-        TRUE
-          VAL y IS (top + 5) + (n * 12) :
-          SEQ j = y FOR 9
-            tb.menu.box (world[j], 0, j, left + 6, y, 9, is.on (n), c.text, -1)
-      SEQ k = 0 FOR menu.wide
-        INT number :
-        SEQ
-          number := INT text[k]
-          IF
-            number = (INT ' ')
-              number := -1
-            number >= (INT 'A')
-              number := (number - (INT 'A')) + 10
-            TRUE
-              number := number - (INT '0')
-          IF
-            number < 0
-              SKIP
-            TRUE
-              SEQ j = 0 FOR 7
-                SEQ i = 0 FOR 5
-                  IF
-                    ((font[number][j] >> (4 - i)) /\ 1) <> 0
-                      world[((top + 6) + (n * 12)) + j][((left + (6 + menu.box)) + (k * 6)) + i] := BYTE c.text
-                    TRUE
-                      SKIP
+        tb.menu.paint ([world[area[s.menu][1] + j] FROM area[s.menu][0] FOR area[s.menu][2]], tb.menu.x, tb.menu.y + j)
       line.look[n] := look.of (n)
   :
   --}}}
   PROC paint.menu ()
-    VAL wide IS menu.x :
-    VAL high IS (menu.lines * 12) + 7 :
     SEQ
-      place (s.menu, view.left + ((view.x - wide) / 2), view.top + ((view.y - high) / 2), wide, high, 0)
+      look.menu ()
+      place (s.menu, view.left + tb.menu.x, view.top + tb.menu.y, tb.menu.wide, tb.menu.high, 0)
       IF
         area[s.menu][2] = 0
           SKIP
@@ -1168,7 +1113,7 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
   [screens][menu.lines]INT shown.look :      -- how the lines look there, 0: no menu
   BOOL complete :
   PROC send.menu ()
-    VAL wide IS menu.x :
+    VAL wide IS tb.menu.wide :
     INT left :                       -- so many lines may still go
     --{{{  PROC send.line
     PROC send.line (VAL INT n)
@@ -3714,28 +3659,15 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
       tb.mouse.limit (mouse.y, view.y)
       IF
         menu
-          --{{{  the line under the pointer
           INT line :
           SEQ
-            line := tb.menu.line (mouse.x, mouse.y, (view.x - menu.x) / 2,
-                                  ((view.y - ((menu.lines * 12) + 7)) / 2) + 3, menu.x, 12, menu.lines)
+            look.menu ()
+            tb.menu.point (mouse.x, mouse.y, new, line)
             IF
-              (line >= 0) AND moved
-                menu.line := line
-              TRUE
+              line = tb.menu.none
                 SKIP
-            IF
-              ((new /\ (~ buttons)) /\ 1) <> 0
-                IF
-                  line >= 0
-                    menu.key := #1C
-                  TRUE
-                    SKIP
-              ((new /\ (~ buttons)) /\ 2) <> 0
-                menu.key := #01
               TRUE
-                SKIP
-          --}}}
+                menu.pick := line
         TRUE
           SEQ
             IF
@@ -3758,27 +3690,20 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
     INT chosen :
     BOOL close :
     SEQ
-      chosen := -1
+      look.menu ()
       close := FALSE
-      CASE key
-        #48, #11
-          menu.line := ((menu.line + menu.lines) - 1) \ menu.lines
-        #50, #1F
-          menu.line := (menu.line + 1) \ menu.lines
-        #1C, #39
-          chosen := menu.line
-        #01
-          chosen := 0
-        #32
-          chosen := 1
-        #14
-          chosen := 2
-        #02, #03, #04, #05, #06, #07, #08
-          chosen := 4 + (key - #02)
-        ELSE
-          SKIP
+      IF
+        menu.pick <> tb.menu.none
+          chosen := menu.pick
+        key = #11                            -- W
+          tb.menu.press (#48, chosen)
+        key = #1F                            -- S
+          tb.menu.press (#50, chosen)
+        TRUE
+          tb.menu.press (key, chosen)
+      menu.pick := tb.menu.none
       CASE chosen
-        0
+        0, tb.menu.esc, tb.menu.beside
           close := TRUE
         1
           switch.sound := TRUE
@@ -3802,7 +3727,7 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
         close
           SEQ
             menu := FALSE
-            menu.line := 0
+            menu.there := FALSE
             --{{{  the pointer waits at the dolphin until the mouse moves
             steers := FALSE
             mouse.x := (INT ROUND px) - view.left
@@ -3906,7 +3831,8 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
     mouse.x := view.x / 2
     mouse.y := view.y / 2
     menu := FALSE
-    menu.line := 0
+    menu.there := FALSE
+    menu.pick := tb.menu.none
     menu.key := -1
     loading := TRUE
     show.speed := FALSE
@@ -3948,6 +3874,7 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
           letters.how := [-1, -1]
           loading := TRUE
           menu := FALSE
+          menu.there := FALSE
           frozen := FALSE
           complete := TRUE
           area[s.menu][2] := 0
@@ -4161,7 +4088,7 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
                   IF
                     menu
                       IF
-                        menu.key >= 0
+                        (menu.key >= 0) OR (menu.pick <> tb.menu.none)
                           SEQ
                             use.menu ()
                             menu.key := -1
@@ -4210,6 +4137,11 @@ PROC game ([4]CHAN OF REPORTS from.child, [4]CHAN OF ORDERS to.child, VAL [4]BOO
                         story (dt)
                         move.view (limit (dt * 4.5(REAL32), 0.0(REAL32), 1.0(REAL32)))
                   --{{{  paint
+                  IF
+                    menu
+                      look.menu ()
+                    TRUE
+                      SKIP
                   IF
                     NOT frozen
                       SKIP

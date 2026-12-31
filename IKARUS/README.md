@@ -69,7 +69,7 @@ three winds: before 19 of 1800 worked, now 1798.
 
 ## Build
 
-Needs the occam 2 toolset (IMS D7205), a `make` and `TBLIB` with `tb.menu.box` in `TBMENU.INC` next to `IKARUS`.
+Needs the occam 2 toolset (IMS D7205), a `make` and `TBLIB` 1.6 or newer next to `IKARUS`.
 The compiler needs 4 MB of memory for `ROOT.OCC` (with the emulator T4: `-sm 22`). `BUILD`
 creates `BIN\IKARUS.BTL` and `BIN\IKARUS.RSC`, `CLEAN` deletes the intermediate files.
 

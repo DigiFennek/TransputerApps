@@ -20,6 +20,7 @@ PROC flight.root (CHAN OF SP fs, ts)
   #INCLUDE "maths.inc"
   #INCLUDE "world.inc"
   #INCLUDE "flyer.inc"
+  #INCLUDE "tbfont.inc"
   #INCLUDE "cockpit.inc"
   #INCLUDE "tbmenu.inc"
   #INCLUDE "menu.inc"

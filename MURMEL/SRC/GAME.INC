@@ -53,16 +53,14 @@ PROC game (CHAN OF BOOL ask, CHAN OF UP ready, CHAN OF BALLS balls,
   INT open.stones, lost :
   INT waiting :                      -- so many tiles of the level are missing
   INT parts :                        -- of the ball that are missing
-  BOOL armed :                       -- the mouse has moved since the menu is there
-  INT rest.x, rest.y :               -- where it was
   [ball.words]REAL32 painted :       -- the ball as the workers have calculated it, see PROC ask.ball
   BOOL stir :                        -- the map has changed since then, the ball mirrors it
   BOOL new.ball :                    -- there is a new picture of the ball in this frame
   BOOL steps.now, steps.old :        -- the last frame has asked for steps, the one before, too
   BOOL centre.now, centre.old :      -- and has put the pointer into the middle
-  BOOL demo, menu, running, outstanding, show.speed :
+  BOOL demo, running, outstanding, show.speed :
   INT goal :                         -- of the demo: number of a stone, -1: none
-  INT chosen, last.key, last.buttons :
+  INT last.key, last.buttons :
   INT now, last, state.since, step.at, count.at, counted, rate :
   INT played :                       -- in ticks
   INT flush.count :
@@ -78,11 +76,9 @@ PROC game (CHAN OF BOOL ask, CHAN OF UP ready, CHAN OF BALLS balls,
   TIMER clock :
   --}}}
   --{{{  menu
-  VAL menu.lines IS ["GO ON             ", "START AGAIN       ", "NEXT LEVEL        ", "LEVEL BEFORE      ",
-                     "SOUND             ", "SHOW HOW IT GOES  ", "QUIT              "] :
-  VAL menu.step IS 22 :
-  VAL menu.top IS 34 :               -- of the letters
-  VAL menu.high IS 192 :
+  VAL menu.lines IS ["GO ON             ESC", "START AGAIN         R", "NEXT LEVEL          N", "LEVEL BEFORE        P",
+                     "SOUND               S", "SHOW HOW IT GOES    D", "QUIT                 "] :
+  VAL menu.codes IS [0, #13, #31, #19, #1F, #20, 0] :            -- scan codes
   --}}}
 
   --{{{  PROC tell
@@ -839,47 +835,30 @@ PROC game (CHAN OF BOOL ask, CHAN OF UP ready, CHAN OF BALLS balls,
       --}}}
   :
   --}}}
-  --{{{  PROC draw.menu
-  PROC draw.menu ()
+  --{{{  PROC open.menu
+  PROC open.menu ()
     SEQ
-      clear.panel (menu.high)
-      panel.text (10, "MURMEL", c.gold)
+      tb.menu.start ("MURMEL", c.panel, c.white, c.gold)
       SEQ i = 0 FOR SIZE menu.lines
-        VAL y IS menu.top + (i * menu.step) :
-        VAL box IS ((i = 4) AND tb.card) OR (i = 5) :
-        VAL on IS ((i = 4) AND sound) OR ((i = 5) AND demo) :
-        INT ink :
-        SEQ
-          ink := c.white
-          IF
-            i = chosen
-              SEQ
-                ink := c.black
-                SEQ j = y - 4 FOR menu.step
-                  SEQ k = 12 FOR panel.x - 24
-                    panel[j][k] := BYTE c.gold
-            TRUE
-              SKIP
-          IF
-            box
-              SEQ j = y - 2 FOR 18
-                tb.menu.box (panel[j], 0, j, 24, y - 2, 18, on, ink, -1)
-            TRUE
-              SKIP
-          SEQ j = 0 FOR letter.y
-            IF
-              (i = 4) AND (NOT tb.card)
-                text.line (panel[y + j], 56, j, "NO SOUND CARD", ink)
-              TRUE
-                text.line (panel[y + j], 56, j, menu.lines[i], ink)
-      show.panel (menu.high)
+        tb.menu.add (menu.lines[i], menu.codes[i], tb.menu.plain)
+      IF
+        tb.card
+          tb.menu.set (4, sound)
+        TRUE
+          tb.menu.write (4, 0, "NO SOUND CARD        ")
+      tb.menu.set (5, demo)
+      tb.menu.open (wide, bar.y, 2, 13)
+      tb.menu.rest.x := wide / 2             -- the pointer comes in the middle
+      tb.menu.rest.y := high / 2
+      menu := TRUE
+      renew.menu ()
   :
   --}}}
   --{{{  PROC close.menu
   PROC close.menu ()
     SEQ
       menu := FALSE
-      show.panel (0)
+      mark (tb.menu.x, tb.menu.y, tb.menu.wide, tb.menu.high)
   :
   --}}}
   --{{{  PROC leave
@@ -908,6 +887,10 @@ PROC game (CHAN OF BOOL ask, CHAN OF UP ready, CHAN OF BALLS balls,
   PROC do.line (VAL INT line)
     -- of the menu
     CASE line
+      tb.menu.none
+        renew.menu ()                        -- perhaps another one is chosen now
+      tb.menu.esc, tb.menu.beside
+        close.menu ()
       0
         close.menu ()
       1
@@ -926,7 +909,12 @@ PROC game (CHAN OF BOOL ask, CHAN OF UP ready, CHAN OF BALLS balls,
         SEQ
           sound := tb.card AND (NOT sound)
           be.quiet ()
-          draw.menu ()
+          IF
+            tb.card
+              tb.menu.set (4, sound)
+            TRUE
+              SKIP
+          renew.menu ()
       5
         SEQ
           demo := NOT demo
@@ -945,32 +933,13 @@ PROC game (CHAN OF BOOL ask, CHAN OF UP ready, CHAN OF BALLS balls,
       IF
         fifth
           leave (FALSE)
-        key = #01
-          IF
-            menu
-              close.menu ()
-            TRUE
-              SEQ
-                menu := TRUE
-                armed := FALSE               -- the pointer comes in the middle
-                rest.x := wide / 2
-                rest.y := high / 2
-                chosen := 0
-                draw.menu ()
         menu
-          CASE key
-            #48
-              SEQ
-                chosen := (chosen + ((SIZE menu.lines) - 1)) \ (SIZE menu.lines)
-                draw.menu ()
-            #50
-              SEQ
-                chosen := (chosen + 1) \ (SIZE menu.lines)
-                draw.menu ()
-            #1C
-              do.line (chosen)
-            ELSE
-              SKIP
+          INT line :
+          SEQ
+            tb.menu.press (key, line)
+            do.line (line)
+        key = #01
+          open.menu ()
         TRUE
           CASE key
             #31, #51                 -- N, page down
@@ -1010,13 +979,6 @@ PROC game (CHAN OF BOOL ask, CHAN OF UP ready, CHAN OF BALLS balls,
           SEQ
             point.x := x
             point.y := y
-            VAL a IS x - rest.x :
-            VAL b IS y - rest.y :
-            IF
-              ((a * a) + (b * b)) > 16
-                armed := TRUE
-              TRUE
-                SKIP
             IF
               (centre.old AND centre.now) AND ((dx <> 0) OR (dy <> 0))
                 tb.mouse.judge (x, y, dx, dy)
@@ -1039,20 +1001,10 @@ PROC game (CHAN OF BOOL ask, CHAN OF UP ready, CHAN OF BALLS balls,
                 SKIP
             IF
               menu
-                VAL line IS tb.menu.line (x, y, panel.left, (panel.top + menu.top) - 4, panel.x, menu.step, SIZE menu.lines) :
-                IF
-                  line < 0
-                    SKIP
-                  (buttons <> 0) AND (last.buttons = 0)
-                    SEQ
-                      chosen := line
-                      do.line (line)
-                  (line <> chosen) AND armed
-                    SEQ
-                      chosen := line
-                      draw.menu ()
-                  TRUE
-                    SKIP
+                INT line :
+                SEQ
+                  tb.menu.point (x, y, buttons, line)
+                  do.line (line)
               TRUE
                 SKIP
             last.buttons := buttons
@@ -1176,7 +1128,7 @@ PROC game (CHAN OF BOOL ask, CHAN OF UP ready, CHAN OF BALLS balls,
                 SEQ
                   SEQ k = x FOR letter.x
                     picture[y][k] := BYTE c.panel
-                  text.line (picture[y], x, j, [bar.now FROM i FOR 1], c.white)
+                  tb.font.write (picture[y], x, j, c.white, [bar.now FROM i FOR 1], tb.font.large)
               mark (x, bar.y + 10, letter.x, letter.y)
       --}}}
   :
@@ -1359,12 +1311,10 @@ PROC game (CHAN OF BOOL ask, CHAN OF UP ready, CHAN OF BALLS balls,
     running := TRUE
     again := FALSE
     demo := FALSE
-    menu := FALSE
     show.speed := FALSE
     outstanding := FALSE
     last.key := #9C                  -- forget the Enter key
     last.buttons := 0
-    chosen := 0
     goal := -1
     flush.count := 0
     late := zero

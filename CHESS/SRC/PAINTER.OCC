@@ -50,6 +50,7 @@ PROC letter.of (VAL BYTE letter, INT c)
 PROC painter (VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask, CHAN OF LINES out)
   #USE "finepics.t8h"
   #INCLUDE "tbpoint.inc"
+  #INCLUDE "tbfont.inc"
   #INCLUDE "tbmenu.inc"
   VAL x.size IS x.most :                      -- of the picture
   VAL y.size IS y.most :

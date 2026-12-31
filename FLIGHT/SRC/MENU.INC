@@ -1,5 +1,5 @@
 -- MENU.INC - the menu over the picture
--- needs GRAPHICS.INC, FLYER.INC, COCKPIT.INC and TBMENU.INC
+-- needs GRAPHICS.INC, FLYER.INC, COCKPIT.INC, TBFONT.INC and TBMENU.INC
 
 VAL menu.closed IS 0 :
 VAL menu.open   IS 1 :
@@ -14,10 +14,10 @@ VAL l.nose        IS 5 :
 VAL l.start       IS 6 :
 VAL l.keys        IS 7 :
 VAL l.quit        IS 8 :
-VAL menu.text IS ["BACK TO FLIGHT   ESC", "VIEW               V", "SOUND              M",
-                  "TRANSPUTERS        T", "MOUSE FLIES         ", "PULL FOR            ",
-                  "NEW START           ", "KEYS                ",
-                  "QUIT                "] :
+VAL menu.text IS ["BACK TO FLIGHT ESC", "VIEW COCKPIT     V", "SOUND            M",
+                  "TRANSPUTERS      T", "MOUSE FLIES       ", "PULL FOR NOSE UP  ",
+                  "NEW START         ", "KEYS              ",
+                  "QUIT              "] :
 VAL keys.text IS ["MOUSE        STICK     ",
                   "LEFT BUTTON  MORE POWER",
                   "RIGHT        LESS POWER",
@@ -29,10 +29,8 @@ VAL keys.text IS ["MOUSE        STICK     ",
                   "T            WHO DRAWS ",
                   "M            SOUND     "] :
 
-VAL menu.left IS 32 :                -- the lines, in pixels
+VAL menu.left IS 32 :                -- the page with the keys, in pixels
 VAL menu.wide IS 96 :
-VAL menu.top  IS 10 :
-VAL menu.step IS 7 :
 
 --{{{  PROC bar
 PROC bar ([picture.size]BYTE screen, VAL INT x, y, wide, high, colour)
@@ -47,103 +45,110 @@ PROC bar ([picture.size]BYTE screen, VAL INT x, y, wide, high, colour)
         [screen FROM (((half * yScreenWide) + j) * row.bytes) + (x / 2) FOR long] := [row FROM 0 FOR long]
 :
 --}}}
+--{{{  the menu as pixels
+VAL menu.rows IS 100 :
+[2][menu.rows][row.bytes]BYTE menu.dots :      -- like the picture: the even pixels, then the odd ones
+--}}}
+--{{{  PROC open.menu
+PROC open.menu ()
+  -- the picture has 160 x 100 large pixels
+  SEQ
+    tb.menu.start ("FLIGHT", hud.black, hud.white, hud.text)
+    SEQ i = 0 FOR SIZE menu.text
+      tb.menu.add (menu.text[i], 0, tb.menu.plain)         -- the keys work without the menu, too
+    tb.menu.font := tb.font.tiny
+    tb.menu.open (2 * row.bytes, menu.rows, 1, 8)
+:
+--}}}
 --{{{  PROC paint.menu
-PROC paint.menu ([picture.size]BYTE screen, VAL INT page, selected, view, VAL BOOL sound, show, mouse, invert)
+PROC paint.menu ([picture.size]BYTE screen, VAL INT view, VAL BOOL sound, show, mouse, invert)
   VAL views IS ["COCKPIT", "TOWER  ", "BEHIND "] :
-  VAL column IS menu.left + 54 :     -- of the values
-  --{{{  PROC box
-  PROC box (VAL INT line, VAL BOOL on)
-    -- on or off, in front of the text
-    VAL size IS 6 :
-    [size]BYTE dots :
-    SEQ r = 0 FOR size
+  VAL noses IS ["UP  ", "DOWN"] :
+  INT y, count :
+  SEQ
+    tb.menu.set (l.sound, sound)
+    tb.menu.set (l.transputers, show)
+    tb.menu.set (l.mouse, mouse)
+    tb.menu.write (l.view, 5, views[view])
+    tb.menu.write (l.nose, 14, noses[INT invert])
+    --{{{  only the lines that have changed are painted again
+    tb.menu.changed (y, count)
+    WHILE count > 0
       SEQ
-        SEQ i = 0 FOR size
-          dots[i] := 0(BYTE)
-        tb.menu.box (dots, 0, r, 0, 0, size, on, 1, -1)
-        SEQ i = 0 FOR size
-          VAL px IS (menu.left + 5) + i :
-          VAL y IS (menu.top + (line * menu.step)) + r :
-          IF
-            dots[i] = 0(BYTE)
-              SKIP
-            TRUE
-              screen[((((px /\ 1) * yScreenWide) + y) * row.bytes) + (px >> 1)] := BYTE hud.white
-  :
-  --}}}
+        SEQ j = y FOR count
+          [2 * row.bytes]BYTE line :
+          SEQ
+            tb.menu.paint (line, 0, j)
+            SEQ i = tb.menu.x / 2 FOR tb.menu.wide / 2
+              SEQ
+                menu.dots[0][j][i] := line[2 * i]
+                menu.dots[1][j][i] := line[(2 * i) + 1]
+        tb.menu.changed (y, count)
+    --}}}
+    VAL at IS tb.menu.x / 2 :
+    VAL long IS tb.menu.wide / 2 :
+    SEQ h = 0 FOR 2
+      SEQ j = tb.menu.y FOR tb.menu.high
+        [screen FROM (((h * yScreenWide) + j) * row.bytes) + at FOR long] := [menu.dots[h][j] FROM at FOR long]
+:
+--}}}
+--{{{  PROC paint.keys
+PROC paint.keys ([picture.size]BYTE screen)
   SEQ
     bar (screen, menu.left - 4, 1, menu.wide + 8, 74, hud.edge)
     bar (screen, menu.left - 2, 2, menu.wide + 4, 72, hud.black)
-    IF
-      page = menu.keys
-        SEQ
-          text (screen, 72, 4, "KEYS", hud.text)
-          SEQ i = 0 FOR SIZE keys.text
-            VAL y IS 13 + (i * 6) :
-            SEQ
-              text (screen, menu.left + 4, y, [keys.text[i] FROM 0 FOR 13], hud.white)
-              text (screen, menu.left + 52, y, [keys.text[i] FROM 13 FOR 10], hud.green)
-      TRUE
-        SEQ
-          text (screen, 68, 4, "FLIGHT", hud.text)
-          bar (screen, menu.left, menu.top + (selected * menu.step), menu.wide, menu.step, hud.edge)
-          SEQ i = 0 FOR SIZE menu.text
-            text (screen, menu.left + 14, (menu.top + (i * menu.step)) + 1, menu.text[i], hud.white)
-          text (screen, column, (menu.top + (l.view * menu.step)) + 1, views[view], hud.green)
-          box (l.sound, sound)
-          box (l.transputers, show)
-          box (l.mouse, mouse)
-          IF
-            invert
-              text (screen, column, (menu.top + (l.nose * menu.step)) + 1, "NOSE DOWN", hud.green)
-            TRUE
-              text (screen, column, (menu.top + (l.nose * menu.step)) + 1, "NOSE UP", hud.green)
+    text (screen, 72, 4, "KEYS", hud.text)
+    SEQ i = 0 FOR SIZE keys.text
+      VAL y IS 13 + (i * 6) :
+      SEQ
+        text (screen, menu.left + 4, y, [keys.text[i] FROM 0 FOR 13], hud.white)
+        text (screen, menu.left + 52, y, [keys.text[i] FROM 13 FOR 10], hud.green)
 :
 --}}}
 --{{{  PROC use.menu
-PROC use.menu (VAL [n.orders]INT orders, INT page, selected, place, chosen)
+PROC use.menu (VAL [n.orders]INT orders, INT page, chosen)
   -- keys and mouse while the menu is open. chosen: a line or -1
   VAL pressed IS orders[o.pressed] :
-  VAL now IS orders[o.mouse] :
+  VAL place IS orders[o.mouse] :
   INT line :
   SEQ
     chosen := -1
+    line := tb.menu.none
     IF
-      now < 0
-        line := -1
-      TRUE
-        line := tb.menu.line ((now /\ #FFFF) / 2, (now >> 16) / 2, menu.left, menu.top, menu.wide, menu.step, SIZE menu.text)
-    IF
-      (pressed /\ (key.menu \/ key.back)) <> 0
-        IF
-          page = menu.keys
-            page := menu.open
-          TRUE
-            page := menu.closed
       page = menu.keys
         IF
-          (pressed /\ (key.choose \/ key.click)) <> 0
+          (pressed /\ ((key.menu \/ key.back) \/ (key.choose \/ key.click))) <> 0
             page := menu.open
           TRUE
             SKIP
-      (pressed /\ key.click) <> 0
-        IF
-          line < 0
-            page := menu.closed      -- beside the menu
-          TRUE
-            SEQ
-              selected := line
-              chosen := line
-      (pressed /\ key.choose) <> 0
-        chosen := selected
-      (pressed /\ key.dive) <> 0
-        selected := (selected + ((SIZE menu.text) - 1)) \ (SIZE menu.text)
-      (pressed /\ key.climb) <> 0
-        selected := (selected + 1) \ (SIZE menu.text)
-      (line >= 0) AND ((place >= 0) AND (now <> place))
-        selected := line             -- the mouse moves
       TRUE
-        SKIP
-    place := now
+        SEQ
+          IF
+            place < 0
+              SKIP                   -- there is no mouse
+            TRUE
+              VAL left IS INT ((pressed /\ key.click) <> 0) :
+              VAL right IS INT ((orders[o.keys] /\ key.right.button) <> 0) :
+              tb.menu.point ((place /\ #FFFF) / 2, (place >> 16) / 2, left + (2 * right), line)
+          IF
+            line <> tb.menu.none
+              SKIP
+            (pressed /\ (key.menu \/ key.back)) <> 0
+              line := tb.menu.esc
+            (pressed /\ key.choose) <> 0
+              tb.menu.press (#1C, line)
+            (pressed /\ key.dive) <> 0
+              tb.menu.press (#48, line)
+            (pressed /\ key.climb) <> 0
+              tb.menu.press (#50, line)
+            TRUE
+              SKIP
+          IF
+            line >= 0
+              chosen := line
+            line = tb.menu.none
+              SKIP
+            TRUE
+              page := menu.closed
 :
 --}}}

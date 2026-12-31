@@ -13,6 +13,7 @@ PROC chief (CHAN OF PACKET from.parent, to.parent,
   VAL places IS 200 :
 
   #INCLUDE "panel.inc"
+  #INCLUDE "tbfont.inc"
   #INCLUDE "tbmenu.inc"
   #INCLUDE "router.inc"
   #INCLUDE "game.inc"

@@ -25,6 +25,7 @@ PROC chess.root (CHAN OF SP fs, ts)
   #INCLUDE "tbexit.inc"
   #INCLUDE "tbvga.inc"
   #INCLUDE "tbvesa.inc"
+  #INCLUDE "tbfont.inc"
   #INCLUDE "tbmenu.inc"
   #INCLUDE "screen.inc"
   #USE "painter.t8h"

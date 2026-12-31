@@ -21,6 +21,7 @@ PROC ikarus.root (CHAN OF SP fs, ts)
   #INCLUDE "tbmouse.inc"
   #INCLUDE "tbesc.inc"
   #INCLUDE "tbpoint.inc"
+  #INCLUDE "tbfont.inc"
   #INCLUDE "tbmenu.inc"
 
   VAL testing IS FALSE :             -- TRUE: always the same flight, one tick for each picture
@@ -40,7 +41,6 @@ PROC ikarus.root (CHAN OF SP fs, ts)
   #INCLUDE "screen.inc"
   #INCLUDE "sound.inc"
   #INCLUDE "items.inc"
-  #INCLUDE "font.inc"
   #INCLUDE "menu.inc"
   #INCLUDE "shapes.inc"
   #INCLUDE "game.inc"

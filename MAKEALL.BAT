@@ -12,6 +12,11 @@ if exist build.bat echo ===== TBLIB =====
 if exist build.bat command /c build.bat
 if exist build.bat cd ..
 
+if exist netmap\build.bat cd netmap
+if exist build.bat echo ===== NETMAP =====
+if exist build.bat command /c build.bat
+if exist build.bat cd ..
+
 if exist chipman\build.bat cd chipman
 if exist build.bat echo ===== CHIPMAN =====
 if exist build.bat command /c build.bat
@@ -59,6 +64,11 @@ if exist build.bat cd ..
 
 if exist ikarus\build.bat cd ikarus
 if exist build.bat echo ===== IKARUS =====
+if exist build.bat command /c build.bat
+if exist build.bat cd ..
+
+if exist zoo\build.bat cd zoo
+if exist build.bat echo ===== ZOO =====
 if exist build.bat command /c build.bat
 if exist build.bat cd ..
 

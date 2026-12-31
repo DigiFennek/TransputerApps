@@ -1,7 +1,8 @@
--- TBMENU.OCC - a menu for the mouse: it changes the colour of the background
+-- TBMENU.OCC - a menu for keys and mouse: it changes the colour of the background
 --
--- Shows TBMENU.INC: tb.menu.line tells which line is below the pointer, tb.menu.box shows
--- what is on. The program paints the rest of the menu itself. With TBPOINT.INC for the pointer
+-- Shows TBMENU.INC: tb.menu.add makes the lines, tb.menu.press and tb.menu.point tell what was
+-- chosen, tb.menu.paint puts the menu over the picture, and tb.menu.changed tells which lines
+-- have to be sent again. With TBPOINT.INC for the pointer
 
 #INCLUDE "hostio.inc"
 #INCLUDE "msdos.inc"
@@ -15,38 +16,48 @@ PROC demo.menu (CHAN OF SP fs, ts)
   #INCLUDE "tbvesa.inc"
   #INCLUDE "tbmouse.inc"
   #INCLUDE "tbpoint.inc"
+  #INCLUDE "tbfont.inc"
   #INCLUDE "tbmenu.inc"
-  #INCLUDE "letters.inc"
 
-  VAL lines IS ["RED   ", "GREEN ", "BLUE  ", "BRIGHT", "QUIT  "] :
   VAL backs IS [[40, 10, 10], [8, 36, 14], [10, 18, 44]] :
-  VAL switch IS 3 :                  -- these lines have a box: the first three and this one
   VAL c.back  IS 0 :
   VAL c.black IS 1 :
   VAL c.white IS 2 :
-  VAL left IS 116 :                  -- place and size of the menu
-  VAL top  IS 60 :
-  VAL wide IS 88 :
-  VAL step IS 16 :                   -- from one line to the next
-  VAL high IS step * (SIZE lines) :
+  VAL c.gold  IS 3 :
+  VAL l.light IS 3 :                -- number of a line, from 0
+  VAL l.quit   IS 5 :
 
-  [320 * 200]BYTE picture :
-  INT x, y, buttons, old.x, old.y, old.buttons, line, chosen, back :
-  BOOL ok, mouse, running, bright :
+  INT x, y, buttons, old.x, old.y, back, code, last.code, line :
+  BYTE value, result :
+  BOOL ok, mouse, running, light :
 
   --{{{  PROC send
   PROC send (VAL INT from.y, count)
-    -- whole lines of the picture with the pointer
+    -- lines of the screen: the picture, the menu over it, and the pointer over all
     [320]BYTE pixels :
     SEQ j = from.y FOR count
       IF
         j < 200
           SEQ
-            pixels := [picture FROM j * 320 FOR 320]
+            SEQ i = 0 FOR 320
+              pixels[i] := BYTE c.back
+            tb.menu.paint (pixels, 0, j)
             tb.pointer (pixels, 0, j, x, y, c.black, c.white)
             tb.screen.write (0, j, pixels)
         TRUE
           SKIP
+  :
+  --}}}
+  --{{{  PROC send.menu
+  PROC send.menu ()
+    -- only what has changed
+    INT from.y, count :
+    SEQ
+      tb.menu.changed (from.y, count)
+      WHILE count > 0
+        SEQ
+          send (from.y, count)
+          tb.menu.changed (from.y, count)
   :
   --}}}
   --{{{  PROC background
@@ -55,7 +66,7 @@ PROC demo.menu (CHAN OF SP fs, ts)
     SEQ
       rgb := backs[back]
       IF
-        bright
+        light
           SEQ i = 0 FOR 3
             rgb[i] := rgb[i] + 19
         TRUE
@@ -63,96 +74,90 @@ PROC demo.menu (CHAN OF SP fs, ts)
       tb.colour (c.back, rgb)
   :
   --}}}
-  --{{{  PROC paint.menu
-  PROC paint.menu ()
-    -- the chosen line is white
-    SEQ i = 0 FOR SIZE lines
-      VAL line.y IS top + (i * step) :
-      INT paper, ink :
-      SEQ
-        paper := c.black
-        ink := c.white
-        IF
-          i = chosen
-            SEQ
-              paper := c.white
-              ink := c.black
-          TRUE
-            SKIP
-        SEQ j = line.y FOR step
-          SEQ k = left FOR wide
-            picture[(j * 320) + k] := BYTE paper
-        write.text (picture, 320, left + 28, line.y + 5, ink, lines[i])
-        IF
-          i > switch
-            SKIP                               -- it only does something
-          TRUE
-            VAL on IS (i = back) OR ((i = switch) AND bright) :
-            SEQ j = line.y + 4 FOR 9
-              tb.menu.box ([picture FROM j * 320 FOR 320], 0, j, left + 10, line.y + 4, 9, on, ink, -1)
+  --{{{  PROC use
+  PROC use ()
+    -- what does the line do?
+    IF
+      line = tb.menu.none
+        SKIP
+      line = tb.menu.beside
+        SKIP                         -- another program would close the menu now
+      (line = tb.menu.esc) OR (line = l.quit)
+        running := FALSE
+      TRUE
+        SEQ
+          IF
+            line = l.light
+              light := NOT light
+            TRUE
+              back := line
+          SEQ i = 0 FOR 3
+            tb.menu.set (i, i = back)
+          tb.menu.set (l.light, light)
+          background ()
   :
   --}}}
   SEQ
     tb.exit.start ()
-    so.write.string.nl (fs, ts, "TBMENU - click a line")
+    so.write.string.nl (fs, ts, "TBMENU - cursor keys and Enter, or the mouse")
     tb.screen.open (320, 200, ok)
     back := 2
-    bright := FALSE
+    light := FALSE
     background ()
     tb.colour (c.black, [0, 0, 0])
     tb.colour (c.white, [63, 63, 63])
+    tb.colour (c.gold, [63, 50, 16])
     tb.mouse.find (320, 200, mouse)
-    SEQ i = 0 FOR SIZE picture
-      picture[i] := BYTE c.back
+    --{{{  the menu
+    tb.menu.start ("COLOURS", c.black, c.white, c.gold)
+    tb.menu.add ("RED           R", #13, tb.menu.off)
+    tb.menu.add ("GREEN         G", #22, tb.menu.off)
+    tb.menu.add ("BLUE          B", #30, tb.menu.on)
+    tb.menu.add ("LIGHT         L", #26, tb.menu.off)
+    tb.menu.add ("THIS IS ONLY TEXT", 0, tb.menu.text)
+    tb.menu.add ("QUIT        ESC", 0, tb.menu.plain)
+    tb.menu.open (320, 200, 1, 13)
+    --}}}
     x := 160
     y := 30
-    buttons := 0
-    chosen := -1
-    paint.menu ()
+    last.code := #9C                 -- the Enter key of the command line
     send (0, 200)
-    running := mouse
+    running := TRUE
     WHILE running
       SEQ
-        old.x := x
-        old.y := y
-        old.buttons := buttons
-        tb.mouse.look (x, y, buttons)
-        line := tb.menu.line (x, y, left, top, wide, step, SIZE lines)       -- -1: none
+        --{{{  keyboard, like in TBESC
+        dos.port.read (fs, ts, #60(INT16), value, result)
+        code := INT value
         IF
-          line <> chosen
-            SEQ
-              chosen := line
-              paint.menu ()
-              send (top, high)
-          TRUE
+          (code = last.code) OR (code >= #80)  -- nothing new, or a key was released
             SKIP
-        IF
-          (x <> old.x) OR (y <> old.y)
-            SEQ
-              send (old.y, tb.arrow.y)
-              send (y, tb.arrow.y)
-          TRUE
-            SKIP
-        IF
-          (chosen < 0) OR (((buttons /\ 1) = 0) OR ((old.buttons /\ 1) <> 0))
-            SKIP                               -- no line, or no new click
-          chosen > switch
-            running := FALSE
           TRUE
             SEQ
+              tb.menu.press (code, line)
+              use ()
+        last.code := code
+        tb.interrupt (#21(INT16), #0C00, 0, 0, 0)        -- empty the keyboard buffer
+        --}}}
+        --{{{  mouse
+        IF
+          mouse
+            SEQ
+              old.x := x
+              old.y := y
+              tb.mouse.look (x, y, buttons)
+              tb.menu.point (x, y, buttons, line)
+              use ()
               IF
-                chosen = switch
-                  bright := NOT bright
+                (x <> old.x) OR (y <> old.y)
+                  SEQ
+                    send (old.y, tb.arrow.y)
+                    send (y, tb.arrow.y)
                 TRUE
-                  back := chosen
-              background ()
-              paint.menu ()
-              send (top, high)
+                  SKIP
+          TRUE
+            SKIP
+        --}}}
+        send.menu ()
     tb.clean ()
-    IF
-      mouse
-        SKIP
-      TRUE
-        so.write.string.nl (fs, ts, "There is no mouse driver")
     tb.exit ()
 :

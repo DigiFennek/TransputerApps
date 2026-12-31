@@ -1,24 +1,8 @@
 -- PAINTER.INC - has the picture, gives the tiles to the transputers, zooms
--- needs PROTOCOL.INC, DISPLAY.INC, TBPOINT.INC, TBMENU.INC and TBNET.INC
+-- needs PROTOCOL.INC, DISPLAY.INC, TBPOINT.INC, TBFONT.INC, TBMENU.INC and TBNET.INC
 
 VAL max.wide IS 1024 :
 VAL max.high IS 768 :
-
---{{{  font 5 x 7: 0 .. 9, A .. Z, + - .
-VAL font IS [[14, 17, 19, 21, 25, 17, 14], [ 4, 12,  4,  4,  4,  4, 14], [14, 17,  1,  6,  8, 16, 31],
-             [30,  1,  1, 14,  1,  1, 30], [ 2,  6, 10, 18, 31,  2,  2], [31, 16, 30,  1,  1, 17, 14],
-             [ 6,  8, 16, 30, 17, 17, 14], [31,  1,  2,  4,  8,  8,  8], [14, 17, 17, 14, 17, 17, 14],
-             [14, 17, 17, 15,  1,  2, 12], [14, 17, 17, 31, 17, 17, 17], [30, 17, 17, 30, 17, 17, 30],
-             [14, 17, 16, 16, 16, 17, 14], [30, 17, 17, 17, 17, 17, 30], [31, 16, 16, 30, 16, 16, 31],
-             [31, 16, 16, 30, 16, 16, 16], [14, 17, 16, 23, 17, 17, 15], [17, 17, 17, 31, 17, 17, 17],
-             [14,  4,  4,  4,  4,  4, 14], [ 7,  2,  2,  2,  2, 18, 12], [17, 18, 20, 24, 20, 18, 17],
-             [16, 16, 16, 16, 16, 16, 31], [17, 27, 21, 21, 17, 17, 17], [17, 25, 21, 19, 17, 17, 17],
-             [14, 17, 17, 17, 17, 17, 14], [30, 17, 17, 30, 16, 16, 16], [14, 17, 17, 17, 21, 18, 13],
-             [30, 17, 17, 30, 20, 18, 17], [15, 16, 16, 14,  1,  1, 30], [31,  4,  4,  4,  4,  4,  4],
-             [17, 17, 17, 17, 17, 17, 14], [17, 17, 17, 17, 17, 10,  4], [17, 17, 17, 21, 21, 21, 10],
-             [17, 17, 10,  4, 10, 17, 17], [17, 17, 10,  4,  4,  4,  4], [31,  1,  2,  4,  8, 16, 31],
-             [ 0,  4,  4, 31,  4,  4,  0], [ 0,  0,  0, 31,  0,  0,  0], [ 0,  0,  0,  0,  0, 12, 12]] :
---}}}
 
 --{{{  famous places
 VAL place.names IS ["BACK TO PICTURE   ESC", "SEAHORSE VALLEY      ", "ELEPHANT VALLEY      ", "SATELLITE            ",
@@ -91,14 +75,10 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
                      "NUMBERS             I", "QUIT                 "] :
   VAL menu.codes IS [#01, #23, #1C, #4A, #0E, #11, #03, #02, #2E, #17, 0] :        -- what they do: a key, 0: quit
   VAL menu.stays IS 6 :              -- from this line on it stays open
-  VAL menu.step  IS 13 :
-  VAL menu.wide  IS 166 :            -- times large
-  VAL menu.high  IS 24 + ((SIZE menu.lines) * menu.step) :
+  VAL menu.shown IS 9 :              -- this one has a box
   BOOL menu :                        -- it is open
-  BOOL famous :                      -- it shows the places. They have as many lines as the menu
+  BOOL famous :                      -- it shows the places
   INT next.place :                   -- where the list begins the next time
-  INT large, menu.x, menu.y :        -- 1 or 2 pixels for each one of a letter, and its place
-  INT chosen :                       -- line
   --}}}
   INT colours :
   BOOL quit :
@@ -297,142 +277,25 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
   --{{{  PROC touch.menu
   PROC touch.menu ()
     SEQ
-      SEQ j = menu.y FOR menu.high * large
-        touch (menu.x, j, menu.wide * large)
-      band := menu.y                 -- before the rest of the picture
-      band.end := menu.y + (menu.high * large)
+      SEQ j = tb.menu.y FOR tb.menu.high
+        touch (tb.menu.x, j, tb.menu.wide)
+      band := tb.menu.y              -- before the rest of the picture
+      band.end := tb.menu.y + tb.menu.high
   :
   --}}}
-  --{{{  PROC choose
-  PROC choose (VAL INT step)
-    -- only the two lines that change are sent
-    INT before :
+  --{{{  PROC renew.menu
+  PROC renew.menu ()
+    -- only the lines that have changed are sent
+    INT y, count :
     SEQ
-      before := chosen
-      chosen := (chosen + (step + (SIZE menu.lines))) \ (SIZE menu.lines)
-      IF
-        chosen <> before
-          SEQ
-            SEQ i = 0 FOR menu.step * large
-              SEQ
-                touch (menu.x, (menu.y + ((18 + (before * menu.step)) * large)) + i, menu.wide * large)
-                touch (menu.x, (menu.y + ((18 + (chosen * menu.step)) * large)) + i, menu.wide * large)
-            band := menu.y
-            band.end := menu.y + (menu.high * large)
-        TRUE
-          SKIP
-  :
-  --}}}
-  --{{{  PROC choose.line
-  PROC choose.line (VAL INT line)
-    INT step :
-    SEQ
-      step := line - chosen
-      choose (step)
-  :
-  --}}}
-  --{{{  PROC draw.menu
-  PROC draw.menu ([]BYTE line, VAL INT first, y)
-    -- the part of the menu on this part of a line
-    VAL row IS (y - menu.y) / large :
-    INT x0, x1, ink, paper, place, bits, n :
-    IF
-      ((y < menu.y) OR (row >= menu.high)) OR (((first + (SIZE line)) <= menu.x) OR (first >= (menu.x + (menu.wide * large))))
-        SKIP
-      TRUE
+      tb.menu.changed (y, count)
+      WHILE count > 0
         SEQ
-          x0 := menu.x
-          x1 := menu.x + (menu.wide * large)
-          IF
-            x0 < first
-              x0 := first
-            TRUE
-              SKIP
-          IF
-            x1 > (first + (SIZE line))
-              x1 := first + (SIZE line)
-            TRUE
-              SKIP
-          --{{{  which line of letters?
-          n := -1
-          place := 0
-          paper := c.black
-          ink := c.white
-          IF
-            row < 18
-              SKIP
-            TRUE
-              SEQ
-                n := (row - 18) / menu.step
-                place := ((row - 18) \ menu.step) - 3
-                IF
-                  n >= (SIZE menu.lines)
-                    n := -1
-                  n = chosen
-                    SEQ
-                      paper := c.gold
-                      ink := c.black
-                  TRUE
-                    SKIP
-          --}}}
-          SEQ x = x0 FOR x1 - x0
-            VAL at IS (x - menu.x) / large :
-            VAL col IS at - 28 :
-            INT colour, c :
-            SEQ
-              colour := c.black
-              IF
-                ((at = 0) OR (at = (menu.wide - 1))) OR ((row = 0) OR (row = (menu.high - 1)))
-                  colour := c.gold
-                (row >= 6) AND ((row < 13) AND ((at >= 65) AND (at < 101)))
-                  --{{{  title
-                  VAL titles IS ["MANDEL", "PLACES"] :
-                  VAL k IS at - 65 :
-                  SEQ
-                    c := ((INT titles[INT famous][k / 6]) - (INT 'A')) + 10
-                    IF
-                      ((k \ 6) < 5) AND (((font[c][row - 6] >> (4 - (k \ 6))) /\ 1) <> 0)
-                        colour := c.gold
-                      TRUE
-                        SKIP
-                  --}}}
-                (n < 0) OR ((at < 6) OR (at >= (menu.wide - 6)))
-                  SKIP
-                TRUE
-                  SEQ
-                    colour := paper
-                    IF
-                      ((place < 0) OR (place >= 7)) OR ((col < 0) OR ((col >= 126) OR ((col \ 6) = 5)))
-                        SKIP
-                      TRUE
-                        SEQ
-                          IF
-                            famous
-                              c := INT place.names[n][col / 6]
-                            TRUE
-                              c := INT menu.lines[n][col / 6]
-                          IF
-                            (c >= (INT '0')) AND (c <= (INT '9'))
-                              c := c - (INT '0')
-                            (c >= (INT 'A')) AND (c <= (INT 'Z'))
-                              c := (c - (INT 'A')) + 10
-                            c = (INT '-')
-                              c := 37
-                            TRUE
-                              c := -1
-                          IF
-                            c < 0
-                              SKIP
-                            ((font[c][place] >> (4 - (col \ 6))) /\ 1) <> 0
-                              colour := ink
-                            TRUE
-                              SKIP
-              line[x - first] := BYTE colour
-          IF
-            (NOT famous) AND ((n >= 0) AND (menu.codes[n] = #17))           -- NUMBERS is on or off
-              tb.menu.box (line, first, y, menu.x + (12 * large), menu.y + ((20 + (n * menu.step)) * large), 9 * large, shown, ink, -1)
-            TRUE
-              SKIP
+          SEQ j = y FOR count
+            touch (tb.menu.x, j, tb.menu.wide)
+          band := tb.menu.y
+          band.end := tb.menu.y + tb.menu.high
+          tb.menu.changed (y, count)
   :
   --}}}
 
@@ -514,31 +377,8 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
       SEQ j = 0 FOR bar.high
         SEQ i = 0 FOR bar.wide
           bar[j][i] := BYTE c.black
-      SEQ n = 0 FOR bar.size
-        VAL c IS INT string[n] :
-        INT glyph :
-        SEQ
-          glyph := -1
-          IF
-            (c >= (INT '0')) AND (c <= (INT '9'))
-              glyph := c - (INT '0')
-            (c >= (INT 'A')) AND (c <= (INT 'Z'))
-              glyph := (c - (INT 'A')) + 10
-            c = (INT '.')
-              glyph := 38
-            TRUE
-              SKIP
-          IF
-            glyph < 0
-              SKIP
-            TRUE
-              SEQ r = 0 FOR 7
-                SEQ i = 0 FOR 5
-                  IF
-                    ((font[glyph][r] >> (4 - i)) /\ 1) <> 0
-                      bar[r + 2][(4 + (n * 6)) + i] := BYTE c.gold
-                    TRUE
-                      SKIP
+      SEQ r = 0 FOR tb.font.high[tb.font.plain]
+        tb.font.write (bar[r + 2], 4, r, c.gold, string, tb.font.plain)
       --}}}
       IF
         shown
@@ -793,11 +633,10 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
   --}}}
 
   --{{{  menu: open and close
-  PROC open.menu ()
+  PROC show.menu ()
     SEQ
+      tb.menu.open (wide, high, 1 + (INT (wide >= 640)), 13)
       menu := TRUE
-      famous := FALSE
-      chosen := 0
       IF
         framed
           touch.frame ()
@@ -805,13 +644,25 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
           SKIP
       framed := FALSE
       held := FALSE
-      touch.menu ()
+      renew.menu ()
+  :
+  PROC open.menu ()
+    SEQ
+      famous := FALSE
+      tb.menu.start ("MANDEL", c.black, c.white, c.gold)
+      SEQ i = 0 FOR SIZE menu.lines
+        tb.menu.add (menu.lines[i], menu.codes[i], tb.menu.plain)
+      tb.menu.set (menu.shown, shown)
+      show.menu ()
   :
   PROC open.places ()
     SEQ
-      open.menu ()
       famous := TRUE
-      chosen := next.place
+      tb.menu.start ("PLACES", c.black, c.white, c.gold)
+      SEQ i = 0 FOR SIZE place.names
+        tb.menu.add (place.names[i], 0, tb.menu.plain)
+      tb.menu.chosen := next.place
+      show.menu ()
   :
   PROC close.menu ()
     SEQ
@@ -876,62 +727,59 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
   :
   --}}}
   --{{{  PROC use.menu
-  PROC use.menu ()
-    -- do what the chosen line says
-    INT code :
-    SEQ
-      code := menu.codes[chosen]
-      IF
-        famous
-          SEQ
-            close.menu ()
-            IF
-              chosen > 0
-                SEQ
-                  next.place := (chosen \ ((SIZE places) - 1)) + 1
-                  remember ()
-                  extra := 0
-                  go.to (places[chosen][0], places[chosen][1],
-                         (places[chosen][2] * 0.75(REAL64)) / (REAL64 ROUND high))
-              TRUE
-                SKIP
-            code := #01                -- all done
-        (chosen < menu.stays) AND (code <> #23)
+  PROC use.menu (VAL INT line)
+    -- do what this line says
+    IF
+      line = tb.menu.none
+        renew.menu ()                -- perhaps another one is chosen now
+      line < 0
+        close.menu ()                -- ESC, or a click beside it
+      famous
+        SEQ
           close.menu ()
-        TRUE
-          SKIP
-      IF
-        code = 0
-          quit := TRUE
-        code = #01
-          SKIP
-        TRUE
-          SEQ
-            do.key (code)
-            IF
-              menu                   -- the box is another one, or all lines are
-                SEQ
-                  SEQ i = 0 FOR menu.step * large
-                    touch (menu.x, (menu.y + ((18 + (chosen * menu.step)) * large)) + i, menu.wide * large)
-                  band := menu.y
-                  band.end := menu.y + (menu.high * large)
-              TRUE
-                SKIP
+          IF
+            line > 0
+              SEQ
+                next.place := (line \ ((SIZE places) - 1)) + 1
+                remember ()
+                extra := 0
+                go.to (places[line][0], places[line][1],
+                       (places[line][2] * 0.75(REAL64)) / (REAL64 ROUND high))
+            TRUE
+              SKIP
+      TRUE
+        VAL code IS menu.codes[line] :
+        SEQ
+          IF
+            (line < menu.stays) AND (code <> #23)
+              close.menu ()
+            TRUE
+              SKIP
+          IF
+            code = 0
+              quit := TRUE
+            code = #01
+              SKIP
+            TRUE
+              SEQ
+                do.key (code)
+                IF
+                  menu AND (NOT famous)
+                    SEQ
+                      tb.menu.set (menu.shown, shown)
+                      renew.menu ()
+                  TRUE
+                    SKIP
   :
   --}}}
   --{{{  PROC hear.key
   PROC hear.key (VAL INT code)
+    INT line :
     IF
-      NOT menu
-        do.key (code)
-      code = #01
-        close.menu ()
-      (code = #1C) OR (code = #39)
-        use.menu ()
-      code = #48
-        choose (-1)
-      code = #50
-        choose (1)
+      menu
+        SEQ
+          tb.menu.press (code, line)
+          use.menu (line)
       TRUE
         do.key (code)
   :
@@ -957,31 +805,11 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
       --}}}
       news := -1
       --{{{  menu: the picture does not get the clicks
-      line := -1
       IF
         menu
           SEQ
-            line := tb.menu.line ((x - menu.x) / large, (y - menu.y) / large, 6, 18, menu.wide - 12, menu.step, SIZE menu.lines)
-            IF
-              (x < menu.x) OR (y < menu.y)
-                line := -1
-              TRUE
-                SKIP
-            IF
-              ((now /\ 2) <> 0) AND ((before /\ 2) = 0)
-                close.menu ()
-              ((now /\ 1) = 0) OR ((before /\ 1) <> 0)
-                IF
-                  line >= 0
-                    choose.line (line)
-                  TRUE
-                    SKIP
-              line < 0
-                close.menu ()          -- beside it
-              TRUE
-                SEQ
-                  choose.line (line)
-                  use.menu ()
+            tb.menu.point (x, y, now, line)
+            use.menu (line)
             now := 0
         TRUE
           SKIP
@@ -1149,7 +977,7 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
                   SKIP
               IF
                 menu
-                  draw.menu ([line FROM 0 FOR n], x, y)
+                  tb.menu.paint ([line FROM 0 FOR n], x, y)
                 framed
                   draw.frame ([line FROM 0 FOR n], x, y)
                 TRUE
@@ -1194,15 +1022,6 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
     menu := FALSE
     famous := FALSE
     next.place := 1
-    chosen := 0
-    large := 2
-    IF
-      wide < 640
-        large := 1
-      TRUE
-        SKIP
-    menu.x := (wide - (menu.wide * large)) / 2
-    menu.y := (high - (menu.high * large)) / 2
     shown := TRUE
     tenths := 0
     colours := 0

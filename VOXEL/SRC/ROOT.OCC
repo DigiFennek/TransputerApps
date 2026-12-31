@@ -15,6 +15,7 @@ PROC voxel.vga (CHAN OF SP fs, ts)
   #INCLUDE "tbfind.inc"
   #INCLUDE "tbload.inc"
   #INCLUDE "tbstart.inc"
+  #INCLUDE "tbfont.inc"
   #INCLUDE "tbmenu.inc"
   #INCLUDE "menu.inc"
   #INCLUDE "flyer.inc"

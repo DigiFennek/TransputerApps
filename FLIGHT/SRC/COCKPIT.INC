@@ -1,12 +1,5 @@
 -- COCKPIT.INC - instruments and messages
--- needs GRAPHICS.INC and FLYER.INC
-
---{{{  font 3 x 5: digits, then A to Z
-VAL font IS [#7B6F, #2C97, #73E7, #72CF, #5BC9, #79CF, #79EF, #7249, #7BEF, #7BCF,
-               #7BED, #6BAE, #7927, #6B6E, #79A7, #79A4, #796F, #5BED, #7497, #126F,
-               #5BAD, #4927, #5FED, #7B6D, #7B6F, #7BE4, #7B79, #7BAD, #79CF, #7492,
-               #5B6F, #5B6A, #5BFD, #5AAD, #5A92, #72A7] :
---}}}
+-- needs GRAPHICS.INC, FLYER.INC and TBFONT.INC
 
 --{{{  PROC plot
 PROC plot ([picture.size]BYTE screen, VAL INT x, y, colour)
@@ -23,7 +16,7 @@ PROC area ([picture.size]BYTE screen, VAL INT x, y, wide, high, colour)
 --{{{  PROC char
 PROC char ([picture.size]BYTE screen, VAL INT x, y, code, size, colour)
   SEQ r = 0 FOR 5
-    VAL bits IS (font[code] >> ((4 - r) * 3)) /\ 7 :
+    VAL bits IS (tb.letters.tiny[code] >> ((4 - r) * 3)) /\ 7 :
     SEQ i = 0 FOR 3
       IF
         ((bits >> (2 - i)) /\ 1) <> 0

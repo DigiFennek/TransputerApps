@@ -1,6 +1,6 @@
 -- MENU.INC - MENU.C as a window over the picture, like in RAYTRACE, and the choice of another
 -- scenery
--- needs ITEMS.INC, FONT.INC, SCREEN.INC, SOUND.INC and TBMENU.INC
+-- needs ITEMS.INC, SCREEN.INC, SOUND.INC and TBMENU.INC
 
 VAL files.max IS 24 :
 VAL files.lines IS 10 :              -- at once in the menu
@@ -9,16 +9,10 @@ INT files, file.now :                -- file.now: this one is loaded
 INT file.page :                      -- the first one in the menu
 BOOL load.failed :                   -- the last choice was not a scenery
 INT active :                         -- the menu on the screen
-INT chosen :                         -- its line
 BOOL quit :
 INT load :                           -- number of the file to load, -1: none
 [wide * high]BYTE behind :           -- the picture without the menu
 INT c.black, c.white, c.gold :       -- colours that this picture does not need
-
-VAL menu.step IS 13 :                -- from one line to the next
-VAL menu.wide IS 166 :
-VAL menu.head IS 18 :
-VAL menu.x    IS (wide - menu.wide) / 2 :
 
 --{{{  INT FUNCTION lines.of
 INT FUNCTION lines.of (VAL INT menu)
@@ -49,52 +43,6 @@ INT FUNCTION what.of (VAL INT line)
       TRUE
         what := o.file + (file.page + line)
     RESULT what
-:
---}}}
---{{{  INT FUNCTION top.of
-INT FUNCTION top.of (VAL INT lines) IS (high - ((menu.head + 6) + (lines * menu.step))) / 2 :
---}}}
---{{{  PROC text
-PROC text (VAL INT x, y, ink, VAL []BYTE string)
-  -- into the canvas
-  SEQ i = 0 FOR SIZE string
-    VAL c IS INT string[i] :
-    INT n :
-    SEQ
-      IF
-        (c >= (INT '0')) AND (c <= (INT '9'))
-          n := c - (INT '0')
-        (c >= (INT 'A')) AND (c <= (INT 'Z'))
-          n := (c - (INT 'A')) + 10
-        c = (INT '-')
-          n := 37
-        c = (INT ':')
-          n := 39
-        c = (INT '>')
-          n := 40
-        c = (INT ' ')
-          n := -1
-        TRUE
-          n := 38
-      IF
-        n < 0
-          SKIP
-        TRUE
-          SEQ j = 0 FOR 7
-            VAL bits IS font[n][j] :
-            SEQ k = 0 FOR 5
-              IF
-                ((bits >> (4 - k)) /\ 1) <> 0
-                  canvas[((y + j) * wide) + ((x + (i * 6)) + k)] := BYTE ink
-                TRUE
-                  SKIP
-:
---}}}
---{{{  PROC bar
-PROC bar (VAL INT x, y, size, lines, colour)
-  SEQ j = y FOR lines
-    SEQ i = x FOR size
-      canvas[(j * wide) + i] := BYTE colour
 :
 --}}}
 --{{{  BOOL FUNCTION is.set
@@ -145,71 +93,69 @@ BOOL FUNCTION is.set (VAL INT what)
     RESULT on
 :
 --}}}
---{{{  PROC draw.menu
-PROC draw.menu ()
+--{{{  PROC make.menu
+PROC make.menu ()
+  -- another menu for the library
   VAL lines IS lines.of (active) :
-  VAL top IS top.of (lines) :
-  VAL tall IS (menu.head + 6) + (lines * menu.step) :
-  --{{{  PROC title
-  PROC title (VAL []BYTE string)
-    -- in the middle
-    INT size :
-    SEQ
-      size := SIZE string
-      WHILE (size > 1) AND (string[size - 1] = ' ')
-        size := size - 1
-      text ((wide - (size * 6)) / 2, top + 6, c.gold, [string FROM 0 FOR size])
-  :
-  --}}}
   SEQ
-    canvas := behind
-    bar (menu.x, top, menu.wide, tall, c.gold)
-    bar (menu.x + 1, top + 1, menu.wide - 2, tall - 2, c.black)
     IF
       active <> files.menu
-        title (menu.title[active])
+        INT size :
+        SEQ
+          size := SIZE menu.title[active]
+          WHILE (size > 1) AND (menu.title[active][size - 1] = ' ')
+            size := size - 1
+          tb.menu.start ([menu.title[active] FROM 0 FOR size], c.black, c.white, c.gold)
       load.failed
-        title ("THAT IS NOT A SCENERY")
+        tb.menu.start ("THAT IS NOT A SCENERY", c.black, c.white, c.gold)
       TRUE
-        title ("LOAD SCENERY")
+        tb.menu.start ("LOAD SCENERY", c.black, c.white, c.gold)
     SEQ i = 0 FOR lines
-      VAL y IS (top + menu.head) + (i * menu.step) :
       VAL what IS what.of (i) :
-      INT ink :
-      SEQ
-        ink := c.white
-        IF
-          (i = chosen) AND (what >= o.exitmenu)
-            SEQ
-              bar (menu.x + 6, y, menu.wide - 12, menu.step, c.gold)
-              ink := c.black
-          TRUE
-            SKIP
-        IF
-          what = o.text
-            text (menu.x + 11, y + 3, ink, menu.text[menu.first[active] + i])
-          active <> files.menu
-            text (menu.x + 28, y + 3, ink, [menu.text[menu.first[active] + i] FROM 0 FOR 21])
-          what = o.mainmenu
-            text (menu.x + 28, y + 3, ink, "MENU              ESC")
-          what = o.more
-            text (menu.x + 28, y + 3, ink, "MORE FILES")
-          TRUE
-            SEQ
-              text (menu.x + 28, y + 3, ink, file.name[what - o.file])
-              IF
-                i < 9
-                  text (menu.x + 148, y + 3, ink, [BYTE ((INT '1') + i)])
-                TRUE
-                  SKIP
-        IF
-          what >= o.verycomplex
-            VAL on IS is.set (what) :
-            SEQ j = y + 2 FOR 9
-              [wide]BYTE dots RETYPES [canvas FROM j * wide FOR wide] :
-              tb.menu.box (dots, 0, j, menu.x + 12, y + 2, 9, on, ink, -1)
-          TRUE
-            SKIP
+      IF
+        what = o.text
+          tb.menu.add (menu.text[menu.first[active] + i], 0, tb.menu.text)
+        active <> files.menu
+          tb.menu.add ([menu.text[menu.first[active] + i] FROM 0 FOR 21], 0, tb.menu.plain)
+        what = o.mainmenu
+          tb.menu.add ("MENU              ESC", 0, tb.menu.plain)
+        what = o.more
+          tb.menu.add ("MORE FILES           ", 0, tb.menu.plain)
+        TRUE
+          [21]BYTE string :
+          SEQ
+            string := "                     "
+            [string FROM 0 FOR 16] := file.name[what - o.file]
+            IF
+              i < 9
+                string[20] := BYTE ((INT '1') + i)
+              TRUE
+                SKIP
+            tb.menu.add (string, 0, tb.menu.plain)
+    tb.menu.open (wide, high, 1, 13)
+:
+--}}}
+--{{{  PROC draw.menu
+PROC draw.menu ()
+  SEQ
+    --{{{  boxes
+    SEQ i = 0 FOR tb.menu.lines
+      VAL what IS what.of (i) :
+      IF
+        what >= o.verycomplex
+          tb.menu.set (i, is.set (what))
+        TRUE
+          SKIP
+    --}}}
+    IF
+      tb.menu.news = 0
+        SKIP
+      TRUE
+        SEQ
+          tb.menu.news := 0          -- PROC show.canvas finds out itself what is different
+          canvas := behind
+          SEQ j = tb.menu.y FOR tb.menu.high
+            tb.menu.paint ([canvas FROM j * wide FOR wide], 0, j)
 :
 --}}}
 --{{{  PROC ask.key
@@ -348,8 +294,8 @@ PROC old.colour (VAL INT c)
 PROC menu (CHAN OF FRAME frames, CHAN OF EVENTS events, VAL INT first)
   -- the game waits. Afterwards the picture and the mouse are as before
   TIMER clock :
-  INT what, old.buttons, old.x, old.y, before.x, before.y :
-  BOOL fifth, changed :
+  INT what, line, before.x, before.y :
+  BOOL fifth :
   --{{{  PROC up
   PROC up ()
     -- back to the menu before, on the line that opened this one
@@ -357,46 +303,24 @@ PROC menu (CHAN OF FRAME frames, CHAN OF EVENTS events, VAL INT first)
     SEQ
       from := active
       active := main.menu
-      chosen := 0
+      make.menu ()
       IF
         from = about.menu
           SEQ
             active := help.menu
-            chosen := lines.of (help.menu) - 2
+            make.menu ()
+            tb.menu.chosen := lines.of (help.menu) - 2
         TRUE
           SEQ i = 0 FOR lines.of (main.menu)
             IF
               ((what.of (i) - o.views) = (from - views.menu)) AND (from <= settings.menu)
-                chosen := i
+                tb.menu.chosen := i
               (what.of (i) = o.files) AND (from = files.menu)
-                chosen := i
+                tb.menu.chosen := i
               (what.of (i) = o.help) AND (from = help.menu)
-                chosen := i
+                tb.menu.chosen := i
               TRUE
                 SKIP
-  :
-  --}}}
-  --{{{  PROC choose
-  PROC choose (VAL BOOL go.on, VAL INT line, step)
-    -- this one, or the next one that is not only text. go.on: from the chosen one
-    VAL lines IS lines.of (active) :
-    INT at :
-    SEQ
-      at := line
-      IF
-        go.on
-          at := ((chosen + step) + lines) \ lines
-        TRUE
-          SKIP
-      WHILE what.of (at) < o.exitmenu
-        at := ((at + step) + lines) \ lines
-      IF
-        at <> chosen
-          SEQ
-            chosen := at
-            changed := TRUE
-        TRUE
-          SKIP
   :
   --}}}
   --{{{  PROC use
@@ -413,12 +337,9 @@ PROC menu (CHAN OF FRAME frames, CHAN OF EVENTS events, VAL INT first)
             do.item (what)
             IF
               (active <> from) OR (what = o.more)
-                SEQ
-                  chosen := -1
-                  choose (FALSE, 0, 1)
+                make.menu ()
               TRUE
                 SKIP
-      changed := TRUE
       IF
         quit
           what := o.exitmenu
@@ -435,13 +356,12 @@ PROC menu (CHAN OF FRAME frames, CHAN OF EVENTS events, VAL INT first)
     mute.sound ()
     active := first
     file.page := 0
-    chosen := -1
-    choose (FALSE, 0, 1)
     --{{{  the picture as it is
     []BYTE dots RETYPES screen :
     behind := dots
     --}}}
     find.colours ()
+    make.menu ()
     draw.menu ()
     IF
       have.mouse
@@ -451,9 +371,6 @@ PROC menu (CHAN OF FRAME frames, CHAN OF EVENTS events, VAL INT first)
     add.questions (FALSE)
     ship (frames, events)
     wait.events (events)
-    old.buttons := buttons
-    old.x := mouse.x
-    old.y := mouse.y
     what := o.none
     WHILE what <> o.exitmenu
       SEQ
@@ -469,7 +386,6 @@ PROC menu (CHAN OF FRAME frames, CHAN OF EVENTS events, VAL INT first)
         wait.events (events)
         --}}}
         what := o.none
-        changed := FALSE
         --{{{  keyboard
         IF
           key < 0
@@ -488,17 +404,27 @@ PROC menu (CHAN OF FRAME frames, CHAN OF EVENTS events, VAL INT first)
                   SEQ
                     what := o.mainmenu
                     use ()
-          key = 372
-            choose (TRUE, 0, -1)
-          key = 380
-            choose (TRUE, 0, 1)
-          (key = 13) OR (key = 32)
+          (key = 372) OR ((key = 380) OR ((key = 13) OR (key = 32)))
+            --{{{  up, down, Enter, space
             SEQ
-              what := what.of (chosen)
-              use ()
+              CASE key
+                372
+                  tb.menu.press (#48, line)
+                380
+                  tb.menu.press (#50, line)
+                ELSE
+                  tb.menu.press (#1C, line)
+              IF
+                line >= 0
+                  SEQ
+                    what := what.of (line)
+                    use ()
+                TRUE
+                  SKIP
+            --}}}
           key = 377
             SEQ
-              what := what.of (chosen)
+              what := what.of (tb.menu.chosen)
               IF
                 (what >= o.views) AND (what <= o.about)
                   use ()
@@ -531,43 +457,19 @@ PROC menu (CHAN OF FRAME frames, CHAN OF EVENTS events, VAL INT first)
           (NOT have.mouse) OR (what <> o.none)
             SKIP
           TRUE
-            VAL x IS mouse.x / 2 :
-            VAL click IS (buttons <> 0) AND (old.buttons = 0) :
-            INT line, lines, top :
             SEQ
-              lines := lines.of (active)
-              top := top.of (lines)
-              line := tb.menu.line (x, mouse.y, menu.x + 6, top + menu.head, menu.wide - 12, menu.step, lines)
+              tb.menu.point (mouse.x / 2, mouse.y, buttons, line)
               IF
-                (buttons = 3) AND (old.buttons <> 3)
+                line = tb.menu.beside
                   what := o.exitmenu
                 line >= 0
-                  IF
-                    (what.of (line) >= o.exitmenu) AND (click OR ((mouse.x <> old.x) OR (mouse.y <> old.y)))
-                      SEQ
-                        choose (FALSE, line, 1)
-                        IF
-                          click
-                            SEQ
-                              what := what.of (line)
-                              use ()
-                          TRUE
-                            SKIP
-                    TRUE
-                      SKIP
-                click AND (tb.menu.line (x, mouse.y, menu.x, top, menu.wide, high - (2 * top), 1) < 0)
-                  what := o.exitmenu                 -- beside it
+                  SEQ
+                    what := what.of (line)
+                    use ()
                 TRUE
                   SKIP
-        old.buttons := buttons
-        old.x := mouse.x
-        old.y := mouse.y
         --}}}
-        IF
-          changed
-            draw.menu ()
-          TRUE
-            SKIP
+        draw.menu ()
     --{{{  as before
     load.failed := FALSE
     mute.sound ()

@@ -20,6 +20,7 @@ PROC mandel.root (CHAN OF SP fs, ts)
   #INCLUDE "tbvesa.inc"
   #INCLUDE "tbmouse.inc"
   #INCLUDE "tbpoint.inc"
+  #INCLUDE "tbfont.inc"
   #INCLUDE "tbmenu.inc"
   #INCLUDE "tbesc.inc"
   #INCLUDE "display.inc"

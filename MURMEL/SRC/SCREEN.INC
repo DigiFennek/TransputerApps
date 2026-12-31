@@ -1,5 +1,5 @@
 -- SCREEN.INC - from the picture to the PC, and keyboard and mouse back
--- needs PROTOCOL.INC, PALETTE.INC, FONT.INC, TILE.INC, TBVESA.INC, TBSOUND.INC, TBMOUSE.INC
+-- needs PROTOCOL.INC, PALETTE.INC, TBFONT.INC, TILE.INC, TBVESA.INC, TBSOUND.INC, TBMOUSE.INC
 --
 -- picture is the field without the ball. Ball, shadow, pointer and menu are put on it on the
 -- way to the PC, so nothing has to be restored and nothing flickers: a changed part of the
@@ -37,13 +37,14 @@ INT point.x, point.y :               -- place of the mouse
 INT point.kind :                     -- 0 no pointer, 1 arrow
 VAL point.size IS 15 :
 --}}}
---{{{  panel: menu or a message, on top of everything
+--{{{  panel: a message, on top of everything but the menu
 VAL panel.x IS 288 :
 VAL panel.y IS 200 :
 VAL panel.left IS (wide - panel.x) / 2 :
 VAL panel.top  IS (bar.y - panel.y) / 2 :
 [panel.y][panel.x]BYTE panel :
 INT panel.high :                     -- so many lines are shown, 0: no panel
+BOOL menu :                          -- the menu is open, TBMENU.INC paints it
 --}}}
 --{{{  protocols
 VAL max.frame IS 20000 :
@@ -341,6 +342,11 @@ PROC compose (VAL INT x, y, []BYTE line)
               SKIP
           [line FROM from - x FOR to - from] := [panel[j] FROM from - panel.left FOR to - from]
     --}}}
+    IF
+      menu
+        tb.menu.paint (line, x, y)
+      TRUE
+        SKIP
     --{{{  pointer
     CASE point.kind
       1
@@ -540,36 +546,16 @@ PROC put.tile (VAL INT number, VAL BOOL at.once, VAL [tile.words]INT pixels)
               SKIP
 :
 --}}}
---{{{  PROC text.line
-PROC text.line ([]BYTE line, VAL INT x, dy, VAL []BYTE string, VAL INT ink)
-  -- line dy of these letters, into a line of pixels
-  VAL bit IS dy >> 1 :
-  SEQ i = 0 FOR SIZE string
-    INT glyph :
-    SEQ
-      letter (string[i], glyph)
-      IF
-        glyph < 0
-          SKIP
-        TRUE
-          VAL bits IS font[glyph][bit] :
-          SEQ k = 0 FOR 5
-            IF
-              ((bits >> (4 - k)) /\ 1) <> 0
-                VAL at IS (x + (i * letter.x)) + (2 * k) :
-                SEQ
-                  line[at] := BYTE ink
-                  line[at + 1] := BYTE ink
-              TRUE
-                SKIP
-:
+--{{{  letters on the screen
+VAL letter.x IS 12 :
+VAL letter.y IS 14 :
 --}}}
 --{{{  PROC panel.text
 PROC panel.text (VAL INT y, VAL []BYTE string, VAL INT ink)
   -- in the middle of the panel
   VAL x IS (panel.x - ((SIZE string) * letter.x)) / 2 :
   SEQ j = 0 FOR letter.y
-    text.line (panel[y + j], x, j, string, ink)
+    tb.font.write (panel[y + j], x, j, ink, string, tb.font.large)
 :
 --}}}
 --{{{  PROC clear.panel
@@ -612,6 +598,18 @@ PROC show.panel (VAL INT lines)
     panel.high := lines
 :
 --}}}
+--{{{  PROC renew.menu
+PROC renew.menu ()
+  -- the lines of the menu that have changed
+  INT y, count :
+  SEQ
+    tb.menu.changed (y, count)
+    WHILE count > 0
+      SEQ
+        mark (tb.menu.x, y, tb.menu.wide, count)
+        tb.menu.changed (y, count)
+:
+--}}}
 --{{{  PROC start.screen
 PROC start.screen ()
   -- after tb.screen.open
@@ -635,6 +633,7 @@ PROC start.screen ()
     ball.left := 0
     ball.top := 0
     panel.high := 0
+    menu := FALSE
     point.kind := 0
     point.x := wide / 2
     point.y := high / 2

@@ -1,0 +1,233 @@
+-- WORKER.OCC - runs in all transputers but the root: one pen, and the animals in it
+--
+-- The loader of TBLIB fills in the parameters, see TBLOAD.INC
+
+#INCLUDE "protocol.inc"
+#INCLUDE "tbnet.inc"
+
+PROC worker (CHAN OF DOWN from.parent, CHAN OF UP to.parent,
+             [4]CHAN OF UP from.child, [4]CHAN OF DOWN to.child,
+             VAL INT id, found, VAL [][n.size]INT net)
+
+  #INCLUDE "palette.inc"
+  #INCLUDE "animals.inc"
+  #INCLUDE "paint.inc"
+  #INCLUDE "pen.inc"
+  #INCLUDE "life.inc"
+  #INCLUDE "show.inc"
+  --{{{  PROC measure
+  PROC measure (INT mhz)
+    -- how fast is my clock? 300 divisions in assembler take 39 cycles each, and the timer
+    -- knows how long that was. At high priority, one tick is a microsecond
+    TIMER clock :
+    INT start, end, n, q :
+    SEQ
+      n := 300
+      q := 0
+      PRI PAR
+        SEQ
+          clock ? start
+          ASM
+            :loop
+            LDC 1000
+            LDC 7
+            DIV
+            LDC 7
+            DIV
+            LDC 7
+            DIV
+            LDC 7
+            DIV
+            LDC 7
+            DIV
+            LDC 7
+            DIV
+            LDC 7
+            DIV
+            LDC 7
+            DIV
+            STL q
+            LDL n
+            ADC -1
+            STL n
+            LDL n
+            CJ :out
+            J :loop
+            :out
+          clock ? end
+        SKIP
+      mhz := end MINUS start
+  :
+  --}}}
+
+  VAL me IS id - 1 :
+  CHAN OF DOWN mine, order :
+  CHAN OF BOOL ask :
+  CHAN OF UP own :
+  [4]BOOL child :
+  INT mhz :
+  SEQ
+    measure (mhz)
+    --{{{  who are the children?
+    SEQ i = 0 FOR 4
+      child[i] := FALSE
+    SEQ i = 1 FOR found - 1
+      IF
+        net[i][n.parent] = id
+          child[net[i][n.link]] := TRUE
+        TRUE
+          SKIP
+    --}}}
+    PRI PAR
+      PAR
+        --{{{  orders go down the tree
+        [most.down]INT words :
+        INT size :
+        WHILE TRUE
+          SEQ
+            from.parent ? size::words
+            PAR i = 0 FOR 4
+              IF
+                child[i]
+                  to.child[i] ! size::words
+                TRUE
+                  SKIP
+            IF
+              ((words[0] = d.tick) OR (words[0] = d.wires)) OR (words[0] = d.clear)
+                mine ! size::words
+              words[1] = me
+                mine ! size::words
+              TRUE
+                SKIP
+        --}}}
+        --{{{  orders wait here while the painter works. Ticks are added up
+        VAL room IS 8 :
+        [room][most.down]INT queue :
+        [room]INT sizes :
+        [most.down]INT words :
+        [tick.words]INT tick :
+        INT size, first, number, time :
+        BOOL paint, asked, any :
+        SEQ
+          first := 0
+          number := 0
+          time := 0
+          paint := FALSE
+          asked := FALSE
+          SEQ i = 0 FOR tick.words
+            tick[i] := 0
+          WHILE TRUE
+            SEQ
+              ALT
+                (number < room) & mine ? size::words
+                  IF
+                    words[0] = d.tick
+                      SEQ
+                        time := time + words[1]
+                        tick := [words FROM 0 FOR tick.words]
+                        paint := paint OR (((words[2 + (me >> 5)] >> (me /\ 31)) /\ 1) <> 0)
+                    TRUE
+                      INT at :
+                      SEQ
+                        at := (first + number) \ room
+                        queue[at] := words
+                        sizes[at] := size
+                        number := number + 1
+                ask ? any
+                  asked := TRUE
+              IF
+                NOT asked
+                  SKIP
+                number > 0
+                  SEQ
+                    order ! sizes[first]::queue[first]
+                    first := (first + 1) \ room
+                    number := number - 1
+                    asked := FALSE
+                paint
+                  SEQ
+                    IF
+                      time > 400
+                        time := 400
+                      TRUE
+                        SKIP
+                    tick[1] := time
+                    order ! tick.words::tick
+                    time := 0
+                    paint := FALSE
+                    asked := FALSE
+                TRUE
+                  SKIP
+        --}}}
+        --{{{  answers go up the tree
+        [most.up]BYTE bytes :
+        INT kind, number, size :
+        WHILE TRUE
+          SEQ
+            ALT
+              own ? kind; number; size::bytes
+                SKIP
+              ALT i = 0 FOR 4
+                child[i] & from.child[i] ? kind; number; size::bytes
+                  SKIP
+            to.parent ! kind; number; size::bytes
+        --}}}
+      --{{{  life
+      [most.down]INT words :
+      INT size :
+      SEQ
+        painted.style := -1
+        life.clock := (me * 1777) \ 7000
+        random := mhz + (me * 971)
+        wires := [0, 0, 0, 0]
+        SEQ y = 0 FOR pen.y
+          SEQ x = 0 FOR pen.words
+            shown[y][x] := 0
+        clear.pen ()
+        --{{{  microseconds to MHz: 300 * 8 * 39 cycles, and some for the rest
+        mhz := ((103000 + (mhz / 2)) / mhz)
+        IF
+          mhz < 10
+            mhz := 10
+          mhz > 30
+            mhz := 30
+          TRUE
+            SKIP
+        --}}}
+        WHILE TRUE
+          SEQ
+            ask ! TRUE
+            order ? size::words
+            CASE words[0]
+              d.tick
+                SEQ
+                  night := words[4]
+                  pace := words[5]
+                  live (words[1], me, own)
+                  IF
+                    (style = style.crate) AND ((painted.style = style.crate) AND (((life.clock / 100) \ 4) <> 0))
+                      SKIP                   -- a crate can wait
+                    TRUE
+                      SEQ
+                        paint.all ()
+                        send.changes (me, own)
+                  report (me, own)
+              d.wires
+                wires := [words FROM 1 + (me * 4) FOR 4]
+              d.new
+                move.in (me, words[2], mhz, net[id][n.memory])
+              d.tool
+                use.tool (words[2], words[3], words[4])
+              d.arrive
+                arrive (words[2], [words FROM 3 FOR a.size])
+              d.go
+                SEQ i = 0 FOR number
+                  IF
+                    animals[i][a.who] = words[2]
+                      animals[i][a.side] := words[3]
+                    TRUE
+                      SKIP
+              ELSE
+                clear.pen ()
+      --}}}
+:

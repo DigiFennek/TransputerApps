@@ -1,6 +1,6 @@
 # TransputerBox for Curious People
 
-Eleven programs and a library for a box full of transputers. This page explains what is in
+Thirteen programs and a library for a box full of transputers. This page explains what is in
 here and how it works. You do not have to know what a transputer is. By the end you will.
 
 ![Flight](FLIGHT/FLIGHT.PNG)
@@ -63,8 +63,13 @@ In DOS or DOSBox:
     cd tblib\bin
     iserver /sb tbfind.btl
 
-This shows all transputers that were found, their memory and their wires. If that works,
-everything else will too:
+This shows all transputers that were found, their memory and their wires. The same as a map, with type and
+clock, every link with its speed, and a light that flashes on the board of the one you click:
+
+    cd ..\..\netmap\bin
+    iserver /sb netmap.btl
+
+If that works, everything else will too:
 
     cd ..\..\voxel\bin
     iserver /sb voxel.btl
@@ -84,6 +89,7 @@ Some programs take a word more, like `iserver /sb mandel.btl 800x600`.
 
 | Program | What it is | Transputers |
 |---|---|---|
+| [NETMAP](NETMAP/README.md) | a map of your own box: who is there, how fast, and which link goes where | 1 |
 | [VOXEL](VOXEL/README.md) | fly over lakes and hills at sunset | 2 |
 | [FLIGHT](FLIGHT/README.md) | flight simulator: a runway in the Alps, loops, crashes, and a temple from 1993 | 4 |
 | [CHESS](CHESS/README.md) | chess. You see live what each transputer thinks about. The rooks are columns | 2 |
@@ -94,16 +100,19 @@ Some programs take a word more, like `iserver /sb mandel.btl 800x600`.
 | [RAYTRACE](RAYTRACE/README.md) | mirror balls that move, up to 1024 x 768 | 2 |
 | [ABBEY](ABBEY/README.md) | climb, jump and fence through an abbey at night, twelve levels | 2 |
 | [MURMEL](MURMEL/README.md) | roll a mirror ball and find the pairs, make your own levels | 2 |
+| [ZOO](ZOO/README.md) | every transputer is an animal: it gets hungry, hot and bored, and visits its neighbour through a real wire | 2 |
 | [IKARUS](IKARUS/README.md) | the helicopter simulator IKARUS II of 1994, on transputers | 7 |
 
 The last column is the smallest number that works, with the root. More are faster, up to 64. How they
 are wired does not matter, see [the worm](#the-worm). The root needs 1 MB, all others have to
-be T8 with 128 KB or more. Keys, rules and secrets of each program are in its own README.
+be T8 with 128 KB or more. Only NETMAP takes any 32 bit transputer. Keys, rules and secrets of each program are in its own README.
 
 | | |
 |---|---|
 | ![Chess](CHESS/CHESS.PNG) | ![Dolphin](DOLPHIN/DOLPHIN.PNG) |
 | ![Murmel](MURMEL/MURMEL.PNG) | ![Abbey](ABBEY/ABBEY.PNG) |
+| ![Mandel](MANDEL/MANDEL.PNG) | ![Netmap](NETMAP/NETMAP.PNG) |
+| ![Zoo](ZOO/ZOO.PNG) | ![Raytrace](RAYTRACE/RAYTRACE.PNG) |
 
 ## 4. How it works
 
@@ -115,7 +124,7 @@ to write a file that describes all wires, and if you pulled out one card, nothin
 more.
 
 **The idea.** Send somebody in to have a look. That is the worm: a program of 724 bytes that
-creeps from transputer to transputer. (This page is about 26 times as long.)
+creeps from transputer to transputer. (This page is about 29 times as long.)
 
 **What a transputer does when it wakes up.** Nothing. It listens to all four links. The first
 byte that arrives decides what happens:
@@ -299,6 +308,8 @@ What it writes is a bit silly. But it is a machine from the 1980s that tells sto
   rays for each pixel. All edges become smooth.
 - **ABBEY:** a program has solved each level before you, also from every place where you can go on. If
   you are stuck it is not the level. Press D and watch.
+- **ZOO:** an animal lives in the memory of its transputer. If it visits a friend, the first one
+  forgets it and the other one goes on with it, so it has really moved to another processor.
 - **IKARUS:** a whole helicopter simulator from 1994, with cockpit, sceneries, sound, wind and even
   an autopilot, written by one person. It was so well made that its rules, pictures and sounds
   moved into the box as they were. Press L, lean back and let it fly you home.
@@ -327,7 +338,7 @@ You only need this if you want to change something: the occam 2 toolset of INMOS
 
 ## 7. Who made this?
 
-A human and an AI, together, in the four days from 27 to 30 December 2026.
+A human and an AI, together, in the five days from 27 to 31 December 2026.
 
 **Stefan** built the box: boards, wiring, firmware, everything. Many of the ideas are Stefan's, too. Stefan decided what is
 good and what is not, tried the programs on the real transputers and reported what went wrong,
@@ -335,7 +346,7 @@ often with a photo of the screen and a LOL.
 
 **Claude**, the AI of Anthropic ([claude.ai](https://claude.ai)), wrote the code: all occam sources in this package,
 the worm in assembler, the batch files, and nearly all pictures, levels and sounds. That is
-about 57000 lines with all tables. Several Claudes worked side by side, one for each big program. None of
+about 67000 lines with all tables. Several Claudes worked side by side, one for each big program. None of
 them has ever touched a transputer. They wrote their own simulator of the box, tried everything there
 first, and then Stefan found out what the real one thinks about it.
 

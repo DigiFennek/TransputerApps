@@ -14,23 +14,20 @@ PROC voxel.root (CHAN OF ORDERS from.host, CHAN OF PICTURES to.host,
   -- to the display:   pictures, first all even, then all odd pixels
   -- from the display: after each picture the pressed keys
   VAL ticks.per.second IS 15625 :
-  --{{{  font 3 x 5: digits, then A D F G H L P S T C U N K
-  VAL font IS [#7B6F, #2C97, #73E7, #73CF, #5BC9, #79CF, #79EF, #7249, #7BEF, #7BCF,
-               #7BED, #6B6E, #79E4, #796F, #5BED, #4927, #7BE4, #79CF, #7492,
-               #7927, #5B6F, #6B6D, #5BAD] :
+  --{{{  letters of the bar: numbers in tb.letters.tiny
   VAL f.a IS 10 :
-  VAL f.d IS 11 :
-  VAL f.f IS 12 :
-  VAL f.g IS 13 :
-  VAL f.h IS 14 :
-  VAL f.l IS 15 :
-  VAL f.p IS 16 :
-  VAL f.s IS 17 :
-  VAL f.t IS 18 :
-  VAL f.c IS 19 :
-  VAL f.u IS 20 :
-  VAL f.n IS 21 :
-  VAL f.k IS 22 :
+  VAL f.c IS 12 :
+  VAL f.d IS 13 :
+  VAL f.f IS 15 :
+  VAL f.g IS 16 :
+  VAL f.h IS 17 :
+  VAL f.k IS 20 :
+  VAL f.l IS 21 :
+  VAL f.n IS 23 :
+  VAL f.p IS 25 :
+  VAL f.s IS 28 :
+  VAL f.t IS 29 :
+  VAL f.u IS 30 :
   --}}}
 
   [map.size * map.size]BYTE map :
@@ -272,7 +269,7 @@ PROC voxel.root (CHAN OF ORDERS from.host, CHAN OF PICTURES to.host,
     --{{{  PROC char
     PROC char (VAL INT x, code)
       SEQ r = 0 FOR 5
-        VAL bits IS (font[code] >> ((4 - r) * 3)) /\ 7 :
+        VAL bits IS (tb.letters.tiny[code] >> ((4 - r) * 3)) /\ 7 :
         SEQ i = 0 FOR 3
           IF
             ((bits >> (2 - i)) /\ 1) <> 0
@@ -387,7 +384,7 @@ PROC voxel.root (CHAN OF ORDERS from.host, CHAN OF PICTURES to.host,
 
   TIMER clock :
   INT now, last, start, frame, keys, pressed, flags, rate, time :
-  INT menu, selected, place, chosen :
+  INT menu, chosen :
   BOOL sounds, mouse.on, invert :    -- sounds: the sound is on
   [n.orders]INT orders :
   [n.sounds]INT hear :
@@ -398,8 +395,6 @@ PROC voxel.root (CHAN OF ORDERS from.host, CHAN OF PICTURES to.host,
     init.flight ()
     keys := 0
     menu := menu.closed
-    selected := l.back
-    place := -1
     sounds := FALSE
     mouse := FALSE
     mouse.on := TRUE
@@ -446,8 +441,10 @@ PROC voxel.root (CHAN OF ORDERS from.host, CHAN OF PICTURES to.host,
             IF
               menu = menu.closed
                 SKIP
+              menu = menu.keys
+                paint.keys (next, shift)
               TRUE
-                paint.menu (next, shift, menu, selected, sounds, (flags /\ 1) <> 0, mouse.on, invert)
+                paint.menu (next, shift, sounds, (flags /\ 1) <> 0, mouse.on, invert)
             clock ? t1
             cpu.ticks := t1 MINUS t0
           --}}}
@@ -494,7 +491,7 @@ PROC voxel.root (CHAN OF ORDERS from.host, CHAN OF PICTURES to.host,
         IF
           menu <> menu.closed
             SEQ
-              use.menu (orders, menu, selected, place, chosen)
+              use.menu (orders, menu, chosen)
               CASE chosen
                 l.back
                   menu := menu.closed
@@ -521,8 +518,7 @@ PROC voxel.root (CHAN OF ORDERS from.host, CHAN OF PICTURES to.host,
           ((pressed /\ key.menu) <> 0) OR (((pressed /\ key.click) <> 0) AND (NOT mouse))
             SEQ
               menu := menu.open
-              selected := l.back
-              place := -1
+              open.menu ()
           TRUE
             SKIP
         hear[s.menu] := menu

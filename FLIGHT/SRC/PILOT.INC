@@ -311,7 +311,7 @@ PROC pilot (CHAN OF ORDERS from.display, CHAN OF PICTURES to.display,
   TIMER clock :
   [n.orders]INT orders :
   INT keys, pressed, orders.before :
-  INT menu, selected, place, chosen, turn :
+  INT menu, chosen, turn :
   BOOL again, mouse.on, invert, mouse :      -- mouse: there is one and it flies
   [2]REAL32 stick :
   REAL32 sr, cr, level, compass :
@@ -332,8 +332,6 @@ PROC pilot (CHAN OF ORDERS from.display, CHAN OF PICTURES to.display,
     SEQ l = 0 FOR layers
       used[l] := 0
     menu := menu.closed
-    selected := l.back
-    place := -1
     turn := 0
     orders.before := 0
     mouse := FALSE
@@ -384,8 +382,10 @@ PROC pilot (CHAN OF ORDERS from.display, CHAN OF PICTURES to.display,
             IF
               menu = menu.closed
                 SKIP
+              menu = menu.keys
+                paint.keys (screen)
               TRUE
-                paint.menu (screen, menu, selected, outside, sounds, show, mouse.on, invert)
+                paint.menu (screen, outside, sounds, show, mouse.on, invert)
             clock ? t1
             cpu.ticks := t1 MINUS t0
           SEQ
@@ -426,7 +426,7 @@ PROC pilot (CHAN OF ORDERS from.display, CHAN OF PICTURES to.display,
         IF
           menu <> menu.closed
             SEQ
-              use.menu (orders, menu, selected, place, chosen)
+              use.menu (orders, menu, chosen)
               CASE chosen
                 l.back
                   menu := menu.closed
@@ -453,8 +453,7 @@ PROC pilot (CHAN OF ORDERS from.display, CHAN OF PICTURES to.display,
           ((pressed /\ key.menu) <> 0) OR (((pressed /\ key.click) <> 0) AND (NOT mouse))
             SEQ
               menu := menu.open
-              selected := l.back
-              place := -1
+              open.menu ()
           TRUE
             SKIP
         hear[s.menu] := menu

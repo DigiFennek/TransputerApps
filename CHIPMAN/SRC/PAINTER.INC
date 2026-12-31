@@ -39,30 +39,8 @@ PROC text (VAL INT x, y, colour, VAL []BYTE string)
   SEQ
     SEQ j = y FOR 9
       [stage FROM (j * x.size) + x FOR wide] := [clean FROM (j * x.size) + x FOR wide]
-    SEQ i = 0 FOR SIZE string
-      INT c :
-      SEQ
-        c := INT string[i]
-        IF
-          (c >= (INT 'A')) AND (c <= (INT 'Z'))
-            c := (c - (INT 'A')) + 10
-          (c >= (INT '0')) AND (c <= (INT '9'))
-            c := c - (INT '0')
-          TRUE
-            c := -1
-        IF
-          c < 0
-            SKIP
-          TRUE
-            SEQ r = 0 FOR 7
-              VAL bits IS font[c][r] :
-              VAL at IS ((((y + r) + 1) * x.size) + x) + (i * 6) :
-              SEQ b = 0 FOR 5
-                IF
-                  ((bits >> (4 - b)) /\ 1) <> 0
-                    stage[at + b] := BYTE colour
-                  TRUE
-                    SKIP
+    SEQ r = 0 FOR tb.font.high[tb.font.plain]
+      tb.font.write ([stage FROM (((y + r) + 1) * x.size) + x FOR wide], 0, r, colour, string, tb.font.plain)
     SEQ j = y FOR 9
       [picture FROM (j * x.size) + x FOR wide] := [stage FROM (j * x.size) + x FOR wide]
     touch (x, y, wide, 9)

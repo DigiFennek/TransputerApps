@@ -1,0 +1,66 @@
+-- TBFONT.OCC - all letters in their three looks
+--
+-- Shows TBFONT.INC: tb.font.write puts one row of a text into a line on its way to the PC, so
+-- a program needs no memory for the picture. The same call works with a picture in the memory
+
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+
+PROC demo.font (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+  #INCLUDE "tbfont.inc"
+
+  VAL looks IS ["TINY ", "PLAIN", "LARGE"] :
+  VAL letters IS "ABCDEFGHIJKLMNOPQRSTUVWXYZ" :
+  VAL others  IS "0123456789 +-.:>/!?,=**" :
+  VAL most.wide IS 26 * 12 :         -- the longest text in the widest letters
+  VAL c.back  IS 0 :
+  VAL c.white IS 1 :
+  VAL c.gold  IS 2 :
+  INT left, top :
+  BYTE key, result :
+  BOOL ok :
+
+  --{{{  PROC show
+  PROC show (VAL []BYTE string, VAL INT ink, font)
+    -- a text, and the place for the next one
+    [most.wide]BYTE line :
+    SEQ
+      SEQ j = 0 FOR tb.font.high[font]
+        SEQ
+          SEQ i = 0 FOR most.wide
+            line[i] := BYTE c.back
+          tb.font.write (line, 0, j, ink, string, font)
+          tb.screen.write (left, top + j, line)
+      top := top + (tb.font.high[font] + 3)
+  :
+  --}}}
+  SEQ
+    tb.exit.start ()
+    so.write.string.nl (fs, ts, "TBFONT - any key quits")
+    tb.screen.open (640, 480, ok)
+    IF
+      ok
+        SKIP
+      TRUE
+        tb.screen.open (320, 200, ok)          -- no VESA BIOS, every VGA can do this
+    tb.colour (c.back, [4, 6, 16])
+    tb.colour (c.white, [63, 63, 63])
+    tb.colour (c.gold, [63, 50, 16])
+    left := (tb.wide - most.wide) / 2
+    top := (tb.high - 126) / 2
+    SEQ font = 0 FOR SIZE looks
+      SEQ
+        show (looks[font], c.gold, font)
+        show (letters, c.white, font)
+        show (others, c.white, font)
+        top := top + 6
+    so.getkey (fs, ts, key, result)
+    tb.clean ()
+    tb.exit ()
+:

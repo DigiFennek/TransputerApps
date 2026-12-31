@@ -1,0 +1,92 @@
+-- ROOT.OCC - the transputer at the PC: loads the others, then the game
+
+#INCLUDE "protocol.inc"
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+#INCLUDE "tbnet.inc"
+
+#USE "places.t8h"
+#USE "pictures.t8h"
+
+PROC zoo.root (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #USE "xlink.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "tbload.inc"
+  #INCLUDE "tbstart.inc"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbsound.inc"             -- before TBVESA.INC: both have a tb.pitch, the second one is needed
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+  #INCLUDE "tbmouse.inc"
+  #INCLUDE "tbpoint.inc"
+  #INCLUDE "tbfont.inc"
+  #INCLUDE "tbmenu.inc"
+  #INCLUDE "tbesc.inc"
+  #INCLUDE "palette.inc"
+  #INCLUDE "music.inc"
+  #INCLUDE "sound.inc"
+  #INCLUDE "screen.inc"
+  #INCLUDE "collect.inc"
+  #INCLUDE "keeper.inc"
+
+  [4]BOOL child :
+  [4]INT in.at, out.at :
+  INT found :
+  BOOL ok, mouse :
+  [tb.max][n.size]INT net :
+  SEQ
+    tb.exit.start ()
+    so.write.string.nl (fs, ts, "TRANSPUTER ZOO")
+    --{{{  load WORKER.OCC into the network
+    [64 * 1024]BYTE buffer :
+    tb.start (fs, ts, "zoo.rsc", buffer, net, found, child, in.at, out.at, ok)
+    --}}}
+    IF
+      NOT ok
+        so.exit (fs, ts, sps.failure)
+      TRUE
+        SEQ
+          so.write.string.nl (fs, ts, "")
+          so.write.string.nl (fs, ts, "  You are the keeper. Every animal is one of your transputers")
+          so.write.string.nl (fs, ts, "  1 biscuit  2 water  3 ball  4 broom  5 whistle, click into a pen")
+          so.write.string.nl (fs, ts, "  ESC menu  H help  D the zoo runs itself  S sound  M music  T speed")
+          find.places (net, found, place, pen.at, pens, neighbour)
+          start.sound ()
+          tb.screen.open (wide, high, ok)
+          IF
+            ok
+              [4]CHAN OF UP from.child RETYPES in.at :
+              [4]CHAN OF DOWN to.child RETYPES out.at :
+              CHAN OF FRAME frames :
+              CHAN OF EVENTS events :
+              CHAN OF UP ready :
+              CHAN OF DOWN orders :
+              CHAN OF BOOL ask, stop, posted :
+              SEQ
+                start.screen ()
+                tb.mouse.find (wide, high, mouse)
+                paint.looks ()
+                paint.zoo ()
+                PRI PAR
+                  PAR
+                    collect (from.child, child, ask, ready, stop)
+                    poster (orders, to.child, child, posted)
+                  PAR
+                    sender (fs, ts, frames, events)
+                    SEQ
+                      game (ask, ready, orders, posted, net, mouse, frames, events)
+                      stop.collect (ready, stop)
+                tb.clean ()
+                so.write.string.nl (fs, ts, "The zoo is closed. All animals are asleep in their sockets.")
+                tb.exit ()
+            TRUE
+              SEQ
+                tb.clean ()
+                so.write.string.nl (fs, ts, "This needs the VESA mode 640 x 480 with 256 colours")
+                so.exit (fs, ts, sps.failure)
+:

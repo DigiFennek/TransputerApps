@@ -83,7 +83,7 @@ Needs the occam 2 toolset (IMS D7205), a `make` and the directory `TBLIB` next t
 | `MENU.INC`                | ESC: menu and pause                         |
 | `MUSIC.INC`               | melody and noises, uses `TBSOUND.INC`       |
 | `PAINTER.INC`             | figures and text                            |
-| `PICTURES.INC`            | figures, font and their colours             |
+| `PICTURES.INC`            | figures and their colours                   |
 | `ISERVER.INC`             | VGA and keyboard through `iserver`          |
 | `WORKER.OCC`              | runs in all the others                      |
 | `TEMPLE.INC`              | ray tracer                                  |

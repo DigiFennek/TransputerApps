@@ -1,0 +1,87 @@
+-- ROOT.OCC - finds all transputers, looks at them and shows the map or a list
+
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+#INCLUDE "tbnet.inc"
+
+PROC netmap.root (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  #USE "xlink.lib"
+  #INCLUDE "tbworm.inc"
+  #INCLUDE "tblink.inc"
+  #INCLUDE "tbfind.inc"
+  #INCLUDE "probe.inc"
+  #INCLUDE "look.inc"
+  #INCLUDE "list.inc"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbvesa.inc"
+  #INCLUDE "tbmouse.inc"
+  #INCLUDE "tbpoint.inc"
+  #INCLUDE "letters.inc"
+  #INCLUDE "arrange.inc"
+  #INCLUDE "grid.inc"
+  #INCLUDE "map.inc"
+
+  --{{{  PROC read.line
+  PROC read.line (INT wide, high, BOOL only.list)
+    -- NETMAP, NETMAP 640x480 or NETMAP LIST
+    [256]BYTE line :
+    INT length :
+    BYTE result :
+    SEQ
+      wide := 800
+      high := 600
+      only.list := FALSE
+      so.commandline (fs, ts, sp.short.commandline, length, line, result)
+      IF
+        (result = spr.ok) AND (length > 2)
+          SEQ i = 0 FOR length - 2
+            VAL a IS line[i] :
+            VAL b IS line[i + 1] :
+            IF
+              ((a = 'l') OR (a = 'L')) AND ((b = 'i') OR (b = 'I'))
+                only.list := TRUE
+              ((a = '6') AND (b = '4')) AND (line[i + 2] = '0')
+                SEQ
+                  wide := 640
+                  high := 480
+              TRUE
+                SKIP
+        TRUE
+          SKIP
+  :
+  --}}}
+
+  [tb.max][n.size]INT net :
+  [tb.max][i.size]INT info :
+  [tb.max][4]INT rate :
+  INT found, problem, second, wide, high :
+  BOOL only.list :
+  SEQ
+    read.line (wide, high, only.list)
+    IF
+      only.list
+        SKIP
+      TRUE
+        so.write.string.nl (fs, ts, "NETMAP - looking for all transputers ...")
+    tb.explore (net, found, problem)
+    look.around (net, found, info, rate, second)
+    IF
+      problem = 0
+        problem := second
+      TRUE
+        SKIP
+    IF
+      only.list
+        SKIP
+      TRUE
+        SEQ
+          so.write.int (fs, ts, found, 0)
+          so.write.string.nl (fs, ts, " found, drawing the map ...")
+          map (wide, high, net, found, [info FROM 0 FOR found], [rate FROM 0 FOR found], problem)
+    list (fs, ts, [net FROM 0 FOR found], [info FROM 0 FOR found], [rate FROM 0 FOR found], problem)
+    so.exit (fs, ts, sps.success)
+:

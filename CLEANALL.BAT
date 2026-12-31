@@ -6,6 +6,11 @@ if exist clean.bat echo ===== TBLIB =====
 if exist clean.bat command /c clean.bat
 if exist clean.bat cd ..
 
+if exist netmap\clean.bat cd netmap
+if exist clean.bat echo ===== NETMAP =====
+if exist clean.bat command /c clean.bat
+if exist clean.bat cd ..
+
 if exist chipman\clean.bat cd chipman
 if exist clean.bat echo ===== CHIPMAN =====
 if exist clean.bat command /c clean.bat
@@ -53,6 +58,11 @@ if exist clean.bat cd ..
 
 if exist ikarus\clean.bat cd ikarus
 if exist clean.bat echo ===== IKARUS =====
+if exist clean.bat command /c clean.bat
+if exist clean.bat cd ..
+
+if exist zoo\clean.bat cd zoo
+if exist clean.bat echo ===== ZOO =====
 if exist clean.bat command /c clean.bat
 if exist clean.bat cd ..
 
