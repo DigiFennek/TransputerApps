@@ -21,6 +21,7 @@ The root transputer needs 1 MB, there must be at least one more T8.
 | cursor keys        | move by a quarter of the screen                         |
 | Backspace or U     | back, up to 64 views                                    |
 | W or Home          | the whole set                                           |
+| H                  | highlights: a list of ten famous places. Enter or a click goes there |
 | 1, 2               | half or twice as many iterations                        |
 | C                  | other colours                                           |
 | I                  | line with the numbers on and off                        |
@@ -31,6 +32,26 @@ quits at once, as in all programs, see `TBESC.INC`.
 
 You never have to wait: any new view stops the old one at once. Until the new pixels arrive
 the old picture is shown in the new size.
+
+## Highlights
+
+Press H, or ESC and `HIGHLIGHTS`. The next time the list is already on the next place, so H and
+Enter again and again make a tour. Backspace goes back. From each place you can zoom on.
+
+| Place            | Zoom    | What to look for                                           |
+|------------------|---------|------------------------------------------------------------|
+| Seahorse Valley  | 278     | the classic one, between the two big parts of the set      |
+| Elephant Valley  | 119     | elephants, one behind the other, trunks up                 |
+| Satellite        | 111     | a small set with a storm around it                         |
+| Lightning        | 833     | it strikes in all directions                               |
+| Starfish         | 2778    | and each arm is full of starfish                           |
+| Double Spiral    | 33333   | two spirals, and a tiny set in between                     |
+| Sun              | 41667   | with flames made of spirals                                |
+| Hidden Mandel    | 83333   | the whole set again, in the tail of a seahorse             |
+| Snail Shell      | 8.3E6   | round and round, and it never ends                         |
+| End of the World | 3.3E12  | the left end of the set. REAL64 can hardly go any deeper   |
+
+The deeper, the longer it takes: the last places need REAL64 and many iterations.
 
 ## How it works
 

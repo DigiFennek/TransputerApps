@@ -20,6 +20,24 @@ VAL font IS [[14, 17, 19, 21, 25, 17, 14], [ 4, 12,  4,  4,  4,  4, 14], [14, 17
              [ 0,  4,  4, 31,  4,  4,  0], [ 0,  0,  0, 31,  0,  0,  0], [ 0,  0,  0,  0,  0, 12, 12]] :
 --}}}
 
+--{{{  famous places
+VAL place.names IS ["BACK TO PICTURE   ESC", "SEAHORSE VALLEY      ", "ELEPHANT VALLEY      ", "SATELLITE            ",
+                    "LIGHTNING            ", "STARFISH             ", "DOUBLE SPIRAL        ", "SUN                  ",
+                    "HIDDEN MANDEL        ", "SNAIL SHELL          ", "END OF THE WORLD     "] :
+-- middle and width of the picture, if its shape is 4 to 3. The first one is not used
+VAL places IS [[0.0(REAL64), 0.0(REAL64), 1.0(REAL64)],
+               [-0.7463(REAL64), 0.1102(REAL64), 0.012(REAL64)],
+               [0.293(REAL64), 0.0175(REAL64), 0.028(REAL64)],
+               [-0.1592(REAL64), 1.0338(REAL64), 0.03(REAL64)],
+               [-1.315180982097868(REAL64), 0.073481649996795(REAL64), 0.004(REAL64)],
+               [-0.374004139(REAL64), 0.659792175(REAL64), 0.0012(REAL64)],
+               [-0.7445398603559084(REAL64), 0.12172377389442482(REAL64), 0.0001(REAL64)],
+               [-0.776592847(REAL64), -0.136640848(REAL64), 0.00008(REAL64)],
+               [-0.743643887037151(REAL64), 0.131825904205330(REAL64), 0.00004(REAL64)],
+               [0.2549870375144766(REAL64), -0.0005679790528465(REAL64), 0.0000004(REAL64)],
+               [-1.99999911758738(REAL64), 0.0(REAL64), 0.000000000001(REAL64)]] :
+--}}}
+
 --{{{  PROC painter
 PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
               [4]CHAN OF UP from.child, [4]CHAN OF DOWN to.child, VAL [4]BOOL child,
@@ -67,15 +85,18 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
   INT started, tenths :
   --}}}
   --{{{  menu
-  VAL menu.lines IS ["BACK TO PICTURE   ESC", "ZOOM IN         ENTER", "ZOOM OUT            -", "LAST VIEW   BACKSPACE",
+  VAL menu.lines IS ["BACK TO PICTURE   ESC", "HIGHLIGHTS          H",
+                     "ZOOM IN         ENTER", "ZOOM OUT            -", "LAST VIEW   BACKSPACE",
                      "WHOLE SET           W", "MORE DEPTH          2", "LESS DEPTH          1", "COLOURS             C",
                      "NUMBERS             I", "QUIT                 "] :
-  VAL menu.codes IS [#01, #1C, #4A, #0E, #11, #03, #02, #2E, #17, 0] :        -- what they do: a key, 0: quit
-  VAL menu.stays IS 5 :              -- from this line on it stays open
+  VAL menu.codes IS [#01, #23, #1C, #4A, #0E, #11, #03, #02, #2E, #17, 0] :        -- what they do: a key, 0: quit
+  VAL menu.stays IS 6 :              -- from this line on it stays open
   VAL menu.step  IS 13 :
   VAL menu.wide  IS 166 :            -- times large
-  VAL menu.high  IS 24 + (10 * menu.step) :
+  VAL menu.high  IS 24 + ((SIZE menu.lines) * menu.step) :
   BOOL menu :                        -- it is open
+  BOOL famous :                      -- it shows the places. They have as many lines as the menu
+  INT next.place :                   -- where the list begins the next time
   INT large, menu.x, menu.y :        -- 1 or 2 pixels for each one of a letter, and its place
   INT chosen :                       -- line
   --}}}
@@ -365,10 +386,10 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
                   colour := c.gold
                 (row >= 6) AND ((row < 13) AND ((at >= 65) AND (at < 101)))
                   --{{{  title
-                  VAL title IS "MANDEL" :
+                  VAL titles IS ["MANDEL", "PLACES"] :
                   VAL k IS at - 65 :
                   SEQ
-                    c := ((INT title[k / 6]) - (INT 'A')) + 10
+                    c := ((INT titles[INT famous][k / 6]) - (INT 'A')) + 10
                     IF
                       ((k \ 6) < 5) AND (((font[c][row - 6] >> (4 - (k \ 6))) /\ 1) <> 0)
                         colour := c.gold
@@ -385,7 +406,11 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
                         SKIP
                       TRUE
                         SEQ
-                          c := INT menu.lines[n][col / 6]
+                          IF
+                            famous
+                              c := INT place.names[n][col / 6]
+                            TRUE
+                              c := INT menu.lines[n][col / 6]
                           IF
                             (c >= (INT '0')) AND (c <= (INT '9'))
                               c := c - (INT '0')
@@ -404,7 +429,7 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
                               SKIP
               line[x - first] := BYTE colour
           IF
-            (n >= 0) AND (menu.codes[n] = #17)           -- NUMBERS is on or off
+            (NOT famous) AND ((n >= 0) AND (menu.codes[n] = #17))           -- NUMBERS is on or off
               tb.menu.box (line, first, y, menu.x + (12 * large), menu.y + ((20 + (n * menu.step)) * large), 9 * large, shown, ink, -1)
             TRUE
               SKIP
@@ -771,6 +796,7 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
   PROC open.menu ()
     SEQ
       menu := TRUE
+      famous := FALSE
       chosen := 0
       IF
         framed
@@ -780,6 +806,12 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
       framed := FALSE
       held := FALSE
       touch.menu ()
+  :
+  PROC open.places ()
+    SEQ
+      open.menu ()
+      famous := TRUE
+      chosen := next.place
   :
   PROC close.menu ()
     SEQ
@@ -814,6 +846,8 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
         SEQ
           remember ()
           go.to (-0.65(REAL64), 0.0(REAL64), whole.step)
+      #23                            -- H
+        open.places ()
       #02                            -- 1
         IF
           most > 64
@@ -848,7 +882,21 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
     SEQ
       code := menu.codes[chosen]
       IF
-        chosen < menu.stays
+        famous
+          SEQ
+            close.menu ()
+            IF
+              chosen > 0
+                SEQ
+                  next.place := (chosen \ ((SIZE places) - 1)) + 1
+                  remember ()
+                  extra := 0
+                  go.to (places[chosen][0], places[chosen][1],
+                         (places[chosen][2] * 0.75(REAL64)) / (REAL64 ROUND high))
+              TRUE
+                SKIP
+            code := #01                -- all done
+        (chosen < menu.stays) AND (code <> #23)
           close.menu ()
         TRUE
           SKIP
@@ -861,7 +909,7 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
           SEQ
             do.key (code)
             IF
-              menu                   -- the box is another one
+              menu                   -- the box is another one, or all lines are
                 SEQ
                   SEQ i = 0 FOR menu.step * large
                     touch (menu.x, (menu.y + ((18 + (chosen * menu.step)) * large)) + i, menu.wide * large)
@@ -1144,6 +1192,8 @@ PROC painter (VAL INT wide, high, VAL [][n.size]INT net,
     held := FALSE
     framed := FALSE
     menu := FALSE
+    famous := FALSE
+    next.place := 1
     chosen := 0
     large := 2
     IF
