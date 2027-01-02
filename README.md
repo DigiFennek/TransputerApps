@@ -318,7 +318,7 @@ What it writes is a bit silly. But it is a machine from the 1980s that tells sto
 ## 5. TBLIB, the toolbox
 
 What all programs need is in one place: [TBLIB](TBLIB/README.TXT). The worm, the loader, the
-tiles, screen, mouse, menus, sound, and a clean way out at the end. For each part there is a small demo in
+tiles, screen, mouse, menus, sound, music from .MID files, and a clean way out at the end. For each part there is a small demo in
 `TBLIB\DEMO`, made for reading and for copying. It is the best place to start with a program of
 your own: `tb.start` finds all transputers, loads your program into them and tells you who is there.
 

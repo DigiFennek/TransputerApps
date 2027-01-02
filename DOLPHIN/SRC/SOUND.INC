@@ -1,22 +1,22 @@
--- SOUND.INC - music and noises, needs TBSOUND.INC, LEVEL.INC and switch.sound
+-- SOUND.INC - music and noises, needs TBSOUND.INC, TBMIDI.INC, LEVEL.INC and switch.sound
+-- The music is in DOLPHIN1.MID to DOLPHIN8.MID, one for each level
 -- The program calls sound.tick with each picture, everything else follows the clock
 
 --{{{  channels and instruments
-VAL pad    IS 0 :                    -- 0, 1, 2: a chord that swells slowly
-VAL bell   IS 3 :
+-- the music has the channels 0 to 3
 VAL splash IS 4 :
 VAL voice  IS 5 :                    -- the dolphin
 VAL chime  IS 6 :                    -- the shells and the gate
 VAL alarm  IS 7 :                    -- not enough air
 VAL i.alarm IS [#04, #18, #F5, #57, #00,  #02, #00, #F5, #57, #00,  #06] :
-VAL i.pad   IS [#21, #23, #31, #24, #00,  #61, #16, #32, #23, #00,  #06] :
-VAL i.bell  IS [#07, #26, #F2, #24, #00,  #22, #14, #F2, #24, #00,  #00] :
 VAL i.chime IS [#02, #1E, #F1, #12, #00,  #01, #06, #F2, #13, #00,  #04] :
 VAL i.voice IS [#22, #1C, #F4, #06, #00,  #21, #0E, #A5, #37, #00,  #04] :
 --}}}
 --{{{  state
 BOOL sound :
-INT tick.at, frame, step, bar :
+INT tick.at :
+[levels]INT music.file :
+INT music.now :                           -- the level of the music that plays, -1: none
 INT splash.level, splash.pitch :     -- level: 0 loud .. 63 silence
 INT call.now, call.number :          -- place in the call of the dolphin, -1: none
 VAL calls IS [[96, 99, 103, 106, 108, 106, 101, 0, 101, 105, 109, 111, 0],
@@ -52,10 +52,29 @@ PROC play.call (VAL INT number)
     call.number := number
 :
 --}}}
+--{{{  PROC music.tick
+PROC music.tick ()
+  -- in the .MID files the chord is channel 1 to 3. The melody has seven channels: the more cores
+  -- are awake, the more of them can be heard
+  VAL bells IS [4, 5, 6, 7, 8, 9, 11] :
+  SEQ
+    IF
+      silent OR (music.now = lev)
+        SKIP
+      TRUE
+        SEQ
+          music.now := lev
+          tb.midi.start (music.file[lev], TRUE)
+    SEQ i = 1 FOR 3
+      tb.midi.mute (i, voices = 0)
+    SEQ i = 0 FOR SIZE bells
+      tb.midi.mute (bells[i], voices <= (4 * i))
+    tb.midi.tick ()
+:
+--}}}
 --{{{  PROC sound.tick
 PROC sound.tick ()
   VAL tick IS 469 :                  -- 30 milliseconds
-  VAL ticks.per.step IS 13 :
   TIMER clock :
   INT now :
   SEQ
@@ -64,8 +83,14 @@ PROC sound.tick ()
         SEQ
           switch.sound := FALSE
           sound := tb.card AND (NOT sound)
-          SEQ i = 0 FOR 8
+          tb.midi.quiet ()
+          SEQ i = splash FOR 4
             tb.release (i)
+      TRUE
+        SKIP
+    IF
+      sound
+        music.tick ()
       TRUE
         SKIP
     clock ? now
@@ -80,38 +105,6 @@ PROC sound.tick ()
         IF
           sound
             SEQ
-              --{{{  music
-              IF
-                frame = 0
-                  SEQ
-                    IF
-                      silent
-                        SKIP
-                      voices = 0
-                        SEQ i = 0 FOR 3      -- the chord of the level before must not go on
-                          tb.release (pad + i)
-                      step = 0
-                        SEQ i = 0 FOR 3
-                          tb.strike (pad + i, chords[lev][bar][i], i - 1)
-                      TRUE
-                        SKIP
-                    IF
-                      ((bells[lev][bar][step] <> 0) AND (NOT silent)) AND (((((bar * 8) + step) * 11) \ 28) < voices)
-                        tb.strike (bell, bells[lev][bar][step], 0)
-                      TRUE
-                        SKIP
-                    step := step + 1
-                    IF
-                      step = 8
-                        SEQ
-                          step := 0
-                          bar := (bar + 1) \ (SIZE chords[0])
-                      TRUE
-                        SKIP
-                TRUE
-                  SKIP
-              frame := (frame + 1) \ ticks.per.step
-              --}}}
               --{{{  chime
               IF
                 chime.note > 0
@@ -186,36 +179,31 @@ PROC sound.tick ()
 PROC be.silent (VAL BOOL yes)
   SEQ
     silent := yes
-    IF
-      yes
-        SEQ
-          tb.release (pad)
-          tb.release (pad + 1)
-          tb.release (pad + 2)
-      TRUE
-        SEQ
-          frame := 0
-          step := 0
-          bar := 0
+    tb.midi.stop ()
+    music.now := -1                       -- from the beginning
 :
 --}}}
 --{{{  PROC start.sound
 PROC start.sound ()
+  VAL name IS "dolphin1.mid" :
   TIMER clock :
+  BOOL ok :
   SEQ
     tb.sound.find (sound)
     switch.sound := FALSE
-    SEQ i = 0 FOR 3
-      tb.instrument (pad + i, i.pad)
-    tb.instrument (bell, i.bell)
+    tb.midi.voices (0, 4, FALSE)
+    SEQ i = 0 FOR levels
+      [SIZE name]BYTE file :
+      SEQ
+        file := name
+        file[7] := BYTE ((INT '1') + i)
+        tb.midi.load (file, music.file[i], ok)        -- not there: no music, only noises
+    music.now := -1
     tb.instrument (alarm, i.alarm)
     tb.instrument (chime, i.chime)
     tb.instrument (splash, tb.hiss)
     tb.instrument (voice, i.voice)
     tb.sound.send ()
-    frame := 0
-    step := 0
-    bar := 0
     splash.level := 63
     splash.pitch := 0
     call.now := -1

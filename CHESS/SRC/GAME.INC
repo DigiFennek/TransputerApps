@@ -94,6 +94,9 @@ PROC game (VAL [][n.size]INT box, VAL INT here, CHAN OF INT keys, CHAN OF ANSWER
   BOOL by.keys :                             -- the cursor keys were used last, not the mouse
   BOOL pulling :                             -- mouse: the button went down on the chosen piece
   BOOL turned, over, playing :
+  BOOL trace :                       -- show the last move
+  INT ending :                       -- window with the end of the game, 0: no end or already shown
+  BOOL ended :                       -- this end is known
   INT window :                       -- on the board, see PANEL.INC
   INT chosen.line :                  -- of the menu, with the cursor keys. -1: none
   INT pending :                      -- key that has stopped the search
@@ -272,6 +275,11 @@ PROC game (VAL [][n.size]INT box, VAL INT here, CHAN OF INT keys, CHAN OF ANSWER
             flags := flags \/ 2
           TRUE
             SKIP
+        IF
+          trace
+            flags := flags \/ 4
+          TRUE
+            SKIP
         show (k.turned, flags)
       SEQ i = 0 FOR 64
         marks[i] := 0(BYTE)
@@ -280,9 +288,9 @@ PROC game (VAL [][n.size]INT box, VAL INT here, CHAN OF INT keys, CHAN OF ANSWER
           VAL at IS (r * 16) + f :
           pieces[on.screen (at)] := BYTE board[at]
       IF
-        top > 0
+        trace AND (top > 0)
           SEQ
-            mark (on.screen (undo.move[top - 1] /\ #7F), k.last)
+            mark (on.screen (undo.move[top - 1] /\ #7F), k.from)
             mark (on.screen ((undo.move[top - 1] >> 7) /\ #7F), k.last)
         TRUE
           SKIP
@@ -374,7 +382,15 @@ PROC game (VAL [][n.size]INT box, VAL INT here, CHAN OF INT keys, CHAN OF ANSWER
       make (move)
       IF
         attacked (king.at[side], 1 - side)
-          noise := noise \/ noise.check
+          SEQ
+            legal.moves (0)
+            IF
+              width[0] > 0
+                noise := noise \/ noise.check
+              computer = (1 - side)
+                noise := noise \/ (noise.mate \/ noise.lost)
+              TRUE
+                noise := noise \/ noise.mate
         TRUE
           SKIP
       show (k.slide, noise)
@@ -481,6 +497,12 @@ PROC game (VAL [][n.size]INT box, VAL INT here, CHAN OF INT keys, CHAN OF ANSWER
           SEQ
             window := no.window
             IF
+              open >= the.end
+                IF
+                  (wish = key.new) OR ((wish = key.enter) AND (pressed <> key.enter))
+                    key := key.new           -- the key or a click on its line
+                  TRUE
+                    key := 0
               (open = help.window) OR (wish <> key.enter)
                 key := 0
               open = ask.quit
@@ -663,6 +685,10 @@ PROC game (VAL [][n.size]INT box, VAL INT here, CHAN OF INT keys, CHAN OF ANSWER
                       turned := NOT turned
                       cursor := 63 - cursor
                       show.board ()
+                  key = key.last
+                    SEQ
+                      trace := NOT trace
+                      show.board ()
                   key = key.level
                     SEQ
                       level := (level + 1) \ (SIZE seconds)
@@ -774,6 +800,18 @@ PROC game (VAL [][n.size]INT box, VAL INT here, CHAN OF INT keys, CHAN OF ANSWER
   --}}}
   --{{{  PROC examine
   PROC examine ()
+    --{{{  PROC finish
+    PROC finish (VAL INT reason, VAL []BYTE string)
+      SEQ
+        status (p.gold, string)
+        IF
+          ended
+            SKIP
+          TRUE
+            ending := the.end + reason
+        ended := TRUE
+    :
+    --}}}
     -- is the game over, whose move is it
     SEQ
       legal.moves (0)
@@ -784,22 +822,24 @@ PROC game (VAL [][n.size]INT box, VAL INT here, CHAN OF INT keys, CHAN OF ANSWER
             attacked (king.at[side], 1 - side)
               IF
                 side = 1
-                  status (p.gold, "CHECKMATE WHITE WINS")
+                  finish (0, "CHECKMATE WHITE WINS")
                 TRUE
-                  status (p.gold, "CHECKMATE BLACK WINS")
+                  finish (1, "CHECKMATE BLACK WINS")
             TRUE
-              status (p.gold, "DRAW BY STALEMATE")
+              finish (2, "DRAW BY STALEMATE")
         repeated () > 1
-          status (p.gold, "DRAW BY REPETITION")
+          finish (3, "DRAW BY REPETITION")
         (fifty >= 100) OR (top >= max.game)
-          status (p.gold, "DRAW BY 50 MOVES")
+          finish (4, "DRAW BY 50 MOVES")
         ((count[0] + count[1]) <= 3) AND ((phase <= 1) AND
           (((((board[list[0][0]] /\ 7) = pawn) OR ((board[list[0][count[0] - 1]] /\ 7) = pawn)) OR
            (((board[list[1][0]] /\ 7) = pawn) OR ((board[list[1][count[1] - 1]] /\ 7) = pawn))) = FALSE))
-          status (p.gold, "DRAW TOO FEW PIECES")
+          finish (5, "DRAW TOO FEW PIECES")
         TRUE
           SEQ
             over := FALSE
+            ended := FALSE
+            ending := 0
             IF
               (computer = both) OR (computer = side)
                 status (p.text, "THINKING")
@@ -985,6 +1025,8 @@ PROC game (VAL [][n.size]INT box, VAL INT here, CHAN OF INT keys, CHAN OF ANSWER
               chosen := 63 - chosen
             TRUE
               SKIP
+      key.last
+        trace := NOT trace
       key.level
         SEQ
           level := (level + 1) \ (SIZE seconds)
@@ -1056,6 +1098,9 @@ PROC game (VAL [][n.size]INT box, VAL INT here, CHAN OF INT keys, CHAN OF ANSWER
     by.keys := TRUE
     pulling := FALSE
     turned := FALSE
+    trace := TRUE
+    ending := 0
+    ended := FALSE
     over := FALSE
     window := no.window
     chosen.line := -1
@@ -1106,8 +1151,19 @@ PROC game (VAL [][n.size]INT box, VAL INT here, CHAN OF INT keys, CHAN OF ANSWER
             INT pressed, key, key.now :
             SEQ
               position.key (key.now)
-              keys ? pressed
-              check.key (pressed, key)
+              INT now :
+              SEQ
+                clock ? now
+                ALT
+                  keys ? pressed
+                    check.key (pressed, key)
+                  -- time to see the last move, then a window tells the end of the game
+                  ((ending <> 0) AND (window = no.window)) & clock ? AFTER now PLUS (2 * ticks.per.second)
+                    SEQ
+                      window := ending
+                      ending := 0
+                      show (k.window, window)
+                      key := 0
               IF
                 (key = key.idea) AND (NOT over)
                   --{{{  the box thinks for the player

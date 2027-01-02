@@ -67,5 +67,5 @@ beside their real neighbours. Up to 28 get a pen.
 
 `SRC\KEEPER.INC`, at the top: length of a day, bits at the start, prices.
 `SRC\LIFE.INC`, PROC feel: how fast hunger, heat and boredom grow.
-`SRC\MUSIC.INC`: the tune, and how quiet each instrument is.
+`BIN\ZOO.MID`: the music, nothing to build for that one. Channels 1 to 3 play by day, 4 and 5 at night.
 Then `BUILD`. The directory TBLIB has to be next to ZOO.

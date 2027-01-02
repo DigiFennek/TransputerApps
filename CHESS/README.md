@@ -26,6 +26,7 @@ You play white, the box plays black.
 | U              | take back                                               |
 | N              | new game                                                |
 | T              | turn the board                                          |
+| S              | show the last move, on and off                          |
 | L              | level: 1, 3, 5, 10, 20, 40 or 90 seconds for a move     |
 | D              | demo, the box plays against itself. D again: stop       |
 | ESC, H or F1   | menu and pause: choose a line with the cursor keys and Enter, or click it. ESC again closes it |
@@ -45,6 +46,12 @@ ESC five times within five seconds always quits at once, as in all programs, see
 A pawn always becomes a queen. The box knows castling, en passant, draws by
 repetition, by the 50 moves rule and by too few pieces, and the first five moves
 of some openings.
+
+**The last move** is a line of brass in the wood: it begins with a point and ends in
+a ring around the piece. S or the menu switches it off.
+
+**The end:** two seconds after the last move a window tells who has won, or why it is a draw.
+N begins a new game, any other key goes back to the board.
 
 **The panel:** depth in half moves, value of the position for white in pawns, the
 line the box expects, positions per second (N=S), and MASTER: how busy the transputer
@@ -106,9 +113,13 @@ that have changed are sent to the PC, without a wait for each answer (`tb.screen
 The mouse is read with interrupt 33h through `iserver`, see `TBMOUSE.INC`. The pointer and the
 piece it drags are painted by the root: it puts them into the lines on their way to the PC.
 
+The line of the last move lies in the wood, below pieces and shadows: brass and its dark edge
+have their own colours for each tone of the wood. Only the squares it touches are painted
+again, see `f.way` in `FINE.INC`.
+
 With an AdLib card a piece slides over the board, a longer way takes longer. A piece
-that is taken says plop, and two notes mean check. See
-`SLIDE.INC`.
+that is taken says plop, and two notes mean check. Checkmate has a tune: it rises if you win, and falls if the
+box wins. See `SLIDE.INC`.
 
 ## Files in SRC
 

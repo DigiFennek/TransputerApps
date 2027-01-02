@@ -103,6 +103,12 @@ intermediate files in `SRC`.
 
 The compiler needs more than 2 MB of memory for `ROOT.OCC`.
 
+## Music
+
+`BIN\DOLPHIN1.MID` to `DOLPHIN8.MID`, one for each level. Channels 1 to 3 are the pad, and the bells
+on 4, 5, 6, 7, 8, 9 and 11 join in with the cores. Other .MID files with these names play as well,
+all of them together can have 9 KB. Without them there are only the noises.
+
 ## How it works
 
 - **Network:** only the root is booted by `iserver`. It explores the network and loads
@@ -116,7 +122,7 @@ The compiler needs more than 2 MB of memory for `ROOT.OCC`.
   each picture. All packets of a picture go over the link with one output, while the next
   picture is already calculated.
 - **Light:** the rays, the glitter and the light on the sand move by changing colours.
-- **Levels:** colours, ground, fish, shells, song, texts and music are data in `LEVEL.INC`.
+- **Levels:** colours, ground, fish, shells, song and texts are data in `LEVEL.INC`.
 - **Cave:** 30 lamps nobody can see, each with seven colours of its own, and each pixel
   belongs to one of the nearest four. The song lights up the walls only by changing colours.
 - **Time travel:** both times are in the same world, left and right. A ring moves dolphin

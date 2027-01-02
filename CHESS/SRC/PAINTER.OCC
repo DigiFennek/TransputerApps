@@ -11,15 +11,20 @@
 #INCLUDE "screen.inc"
 
 --{{{  words of the windows
-VAL help.keys IS ["CURSOR", "ENTER ", "I     ", "G     ", "U     ", "N     ", "T     ", "L     ", "D     ", "M     ", "H ESC ", "Q     "] :
+VAL help.keys IS ["CURSOR", "ENTER ", "I     ", "G     ", "U     ", "N     ", "T     ", "S     ", "L     ", "D     ", "M     ", "H ESC ", "Q     "] :
 VAL help.what IS ["MOVE THE FRAME      ", "CHOOSE AND MOVE     ", "IDEA FOR YOUR MOVE  ",
                   "BOX PLAYS THIS SIDE ", "TAKE BACK           ",
-                  "NEW GAME            ", "TURN THE BOARD      ", "LEVEL               ", "DEMO                ",
+                  "NEW GAME            ", "TURN THE BOARD      ", "SHOW LAST MOVE      ",
+                  "LEVEL               ", "DEMO                ",
                   "SOUND               ",
                   "THIS MENU           ", "QUIT                "] :
 VAL help.colour IS ["TEST A MOVE         ", "MAIN LINE           ", "WORK IN ADVANCE     "] :
 VAL ask.keys IS ["ENTER ", "OTHERS"] :
 VAL ask.what IS ["YES", "NO "] :
+VAL end.text IS ["CHECKMATE WHITE WINS", "CHECKMATE BLACK WINS", "DRAW BY STALEMATE   ",
+                 "DRAW BY REPETITION  ", "DRAW BY 50 MOVES    ", "DRAW TOO FEW PIECES "] :
+VAL end.keys IS ["N     ", "OTHERS"] :
+VAL end.what IS ["NEW GAME         ", "BACK TO THE BOARD"] :
 --}}}
 --{{{  PROC letter.of
 PROC letter.of (VAL BYTE letter, INT c)
@@ -62,7 +67,7 @@ PROC painter (VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask, CHAN OF LINES
   INT columns, cell.left, cell.top, cell.wide, cell.high :         -- more than 27 workers: smaller cells
   INT next.line :
   INT slide :                                 -- <> 0: how far a piece moves, for the sound
-  BOOL sound, demo, black.below :             -- for the boxes of the menu
+  BOOL sound, demo, black.below, trace :        -- for the boxes of the menu
   BOOL covered, quit :                        -- covered: there is a window on the board
 
   --{{{  mouse
@@ -219,8 +224,9 @@ PROC painter (VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask, CHAN OF LINES
       --{{{  a box for what is on or off
       VAL key IS help.key[i] :
       IF
-        (key = key.turn) OR ((key = key.demo) OR (key = key.sound))
-          VAL on IS ((key = key.turn) AND black.below) OR (((key = key.demo) AND demo) OR ((key = key.sound) AND sound)) :
+        ((key = key.turn) OR (key = key.last)) OR ((key = key.demo) OR (key = key.sound))
+          VAL on IS (((key = key.turn) AND black.below) OR ((key = key.last) AND trace)) OR
+                    (((key = key.demo) AND demo) OR ((key = key.sound) AND sound)) :
           VAL y IS f.y (help.top + (i * help.step)) + 3 :
           SEQ j = y FOR 15
             tb.menu.box ([picture FROM j * x.size FOR x.size], 0, j, 142, y, 15, on, f.colour (p.text), -1)
@@ -249,7 +255,11 @@ PROC painter (VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask, CHAN OF LINES
           paper := p.edge
         TRUE
           paper := p.panel
-      f.question.line (i, paper)
+      IF
+        open.window >= the.end
+          f.question.line (i, paper, end.keys[i], end.what[i])
+        TRUE
+          f.question.line (i, paper, ask.keys[i], ask.what[i])
   :
   --}}}
   --{{{  PROC question
@@ -446,6 +456,7 @@ PROC painter (VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask, CHAN OF LINES
     sound := FALSE
     demo := FALSE
     black.below := FALSE
+    trace := FALSE
     icon.lit := FALSE
     mouse.y := 0
     board.x := -1
@@ -465,6 +476,7 @@ PROC painter (VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask, CHAN OF LINES
     f.area (0, 0, x.size, y.size, p.panel)
     f.area (0, 0, 474, y.size, p.edge)
     f.turned := FALSE
+    f.way.start ()
     f.labels ()
     SEQ i = 0 FOR 64
       SEQ
@@ -483,7 +495,9 @@ PROC painter (VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask, CHAN OF LINES
         in ? CASE
           s.board; new.pieces; new.marks
             INT old :
+            [64]BOOL again :                  -- the line of the last move was or is here
             SEQ
+              f.way.new (new.marks, covered, again)
               --{{{  does the player still drag the same piece?
               old := dragged
               IF
@@ -508,6 +522,8 @@ PROC painter (VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask, CHAN OF LINES
                           SKIP                -- painted when the window disappears
                         TRUE
                           f.square (i)
+                  again[i] AND (NOT covered)
+                    f.paint (i)               -- only the line has to go to the PC
                   TRUE
                     SKIP
               IF
@@ -541,6 +557,7 @@ PROC painter (VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask, CHAN OF LINES
             SEQ
               demo := (turned /\ 2) <> 0
               black.below := (turned /\ 1) <> 0
+              trace := (turned /\ 4) <> 0
               IF
                 f.turned <> ((turned /\ 1) <> 0)
                   SEQ
@@ -575,8 +592,10 @@ PROC painter (VAL INT workers, CHAN OF SCREEN in, CHAN OF INT ask, CHAN OF LINES
                   question ("QUIT THE GAME?      ")
                 ask.new
                   question ("START A NEW GAME?   ")
-                ELSE
+                ask.demo
                   question ("START THE DEMO?     ")
+                ELSE
+                  question (end.text[window - the.end])
               light ()
           s.slide; slide
             IF

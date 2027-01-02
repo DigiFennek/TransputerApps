@@ -1,0 +1,181 @@
+-- TBMIDI.OCC - plays a .MID file with the AdLib card
+--
+--   iserver /sb tbmidi.btl                 plays TBMIDI.MID
+--   iserver /sb tbmidi.btl song.mid        plays another file
+--
+-- Shows TBMIDI.INC: tb.midi.load reads the file, tb.midi.tick plays it while the program does
+-- something else, and the keys take instruments away and bring them back
+
+#INCLUDE "hostio.inc"
+#INCLUDE "msdos.inc"
+
+PROC demo.midi (CHAN OF SP fs, ts)
+
+  #USE "hostio.lib"
+  #USE "msdos.lib"
+  VAL tb.midi.size IS 256 * 1024 :             -- a file may be so long
+  #INCLUDE "tbvga.inc"
+  #INCLUDE "tbexit.inc"
+  #INCLUDE "tbesc.inc"
+  #INCLUDE "tbsound.inc"
+  #INCLUDE "tbmidi.inc"
+
+  VAL keys  IS [#02, #03, #04, #05, #06, #07, #08, #09, #0A, #0B, #10, #11, #12, #13, #14, #15] :
+  VAL names IS "1234567890QWERT" :             -- the channels 1 to 15
+  VAL k.esc   IS #01 :
+  VAL k.enter IS #1C :
+  VAL k.up    IS #48 :
+  VAL k.down  IS #50 :
+  [256]BYTE line :
+  INT from, size, song, last.code, percent :
+  BOOL found, ok, running, paused :
+
+  --{{{  PROC read.name
+  PROC read.name ()
+    -- the word behind the name of the program, or tbmidi.mid
+    VAL default IS "tbmidi.mid" :
+    INT length :
+    BYTE result :
+    SEQ
+      so.commandline (fs, ts, sp.short.commandline, length, line, result)
+      IF
+        result <> spr.ok
+          length := 0
+        TRUE
+          SKIP
+      from := 0
+      WHILE (from < length) AND (line[from] <= ' ')
+        from := from + 1
+      size := 0
+      WHILE ((from + size) < length) AND (line[from + size] > ' ')
+        size := size + 1
+      IF
+        size = 0
+          SEQ
+            from := 0
+            size := SIZE default
+            [line FROM 0 FOR size] := default
+        TRUE
+          SKIP
+  :
+  --}}}
+  --{{{  PROC show.tracks
+  PROC show.tracks ()
+    -- the names, if they are the first thing in a track. A part of the file that is no letter
+    -- could do strange things to the screen
+    SEQ t = 0 FOR tb.midi.parts
+      VAL at IS tb.midi.track[t][tb.midi.at] :
+      IF
+        (at + 3) >= tb.midi.track[t][tb.midi.end]
+          SKIP
+        ((INT tb.midi.bytes[at]) = #FF) AND ((INT tb.midi.bytes[at + 1]) = 3)
+          VAL long IS INT tb.midi.bytes[at + 2] :
+          IF
+            (long = 0) OR ((long > 60) OR (((at + 3) + long) > tb.midi.track[t][tb.midi.end]))
+              SKIP
+            TRUE
+              SEQ
+                so.write.string (fs, ts, "  ")
+                SEQ i = at + 3 FOR long
+                  IF
+                    (tb.midi.bytes[i] >= ' ') AND (tb.midi.bytes[i] <= '~')
+                      so.write.char (fs, ts, tb.midi.bytes[i])
+                    TRUE
+                      SKIP
+                so.write.nl (fs, ts)
+        TRUE
+          SKIP
+  :
+  --}}}
+  --{{{  PROC press
+  PROC press (VAL INT code)
+    SEQ
+      tb.escape (code)                         -- five times: the end
+      CASE code
+        k.esc
+          SEQ
+            paused := NOT paused
+            tb.midi.quiet ()
+            IF
+              paused
+                so.write.string (fs, ts, "[pause, ESC: go on, Enter: quit] ")
+              TRUE
+                SKIP
+        k.enter
+          running := FALSE
+        k.up, k.down
+          SEQ
+            IF
+              (code = k.up) AND (percent < 400)
+                percent := percent + 10
+              (code = k.down) AND (percent > 20)
+                percent := percent - 10
+              TRUE
+                SKIP
+            tb.midi.speed (percent)
+            so.write.int (fs, ts, percent, 0)
+            so.write.string (fs, ts, "% ")
+        ELSE
+          SEQ i = 0 FOR SIZE names
+            IF
+              keys[i] = code
+                BOOL mute :
+                SEQ
+                  mute := NOT tb.midi.muted[i]
+                  tb.midi.mute (i + 1, mute)
+                  so.write.int (fs, ts, i + 1, 0)
+                  IF
+                    mute
+                      so.write.string (fs, ts, " off ")
+                    TRUE
+                      so.write.string (fs, ts, " on ")
+              TRUE
+                SKIP
+  :
+  --}}}
+  SEQ
+    tb.exit.start ()
+    tb.escape.start ()
+    so.write.string.nl (fs, ts, "TBMIDI - ESC: pause, five times: quit. Enter: quit")
+    so.write.string.nl (fs, ts, "1 to 9, 0 and Q W E R T: channels 1 to 15 off and on. Cursor up and down: speed")
+    read.name ()
+    tb.sound.find (found)
+    tb.midi.voices (0, 6, TRUE)                -- six voices and the drums, all for the music
+    tb.midi.load ([line FROM from FOR size], song, ok)
+    IF
+      NOT found
+        so.write.string.nl (fs, ts, "There is no AdLib card")
+      NOT ok
+        SEQ
+          so.write.string (fs, ts, [line FROM from FOR size])
+          so.write.string.nl (fs, ts, " is not there, is not a .MID file or is too long")
+      TRUE
+        BYTE value, result :
+        INT code :
+        SEQ
+          tb.midi.start (song, TRUE)
+          show.tracks ()
+          last.code := #9C                     -- the Enter key of the command line
+          percent := 100
+          paused := FALSE
+          running := TRUE
+          WHILE running
+            SEQ
+              IF
+                paused
+                  SKIP
+                TRUE
+                  tb.midi.tick ()
+              tb.sound.some (12)               -- a few at a time, the keyboard must not wait
+              dos.port.read (fs, ts, #60(INT16), value, result)
+              code := INT value
+              IF
+                (code = last.code) OR (code >= #80)
+                  SKIP
+                TRUE
+                  press (code)
+              last.code := code
+              tb.interrupt (#21(INT16), #0C00, 0, 0, 0)          -- empty the keyboard buffer
+          so.write.nl (fs, ts)
+    tb.exit ()                                 -- silence, or the last note never ends
+:

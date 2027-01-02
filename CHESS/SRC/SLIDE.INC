@@ -6,6 +6,7 @@ VAL wood IS 1 :
 VAL stop IS 2 :
 VAL pop  IS 3 :                      -- a piece is taken off the board
 VAL bell IS 4 :                      -- check
+VAL horn IS 5 :                      -- checkmate
 
 -- the noise rises quickly, stays, and ends short
 VAL i.felt IS [#21, #02, #F0, #00, #00,  #21, #18, #60, #0A, #00,  #0E] :
@@ -13,6 +14,13 @@ VAL i.wood IS [#2F, #0E, #F0, #00, #00,  #21, #21, #60, #0A, #00,  #0E] :
 VAL i.stop IS [#01, #14, #F9, #F9, #00,  #01, #0C, #F8, #F8, #00,  #08] :
 VAL i.plop IS [#21, #3F, #F0, #0F, #00,  #21, #0A, #F0, #0A, #00,  #00] :
 VAL i.bell IS [#04, #1C, #F4, #F4, #00,  #01, #0A, #F4, #F5, #00,  #04] :
+
+VAL i.horn IS [#21, #16, #71, #AE, #00,  #21, #02, #82, #78, #00,  #0E] :
+
+-- the end of the game: notes and when they begin, in 1/50 seconds
+VAL tune.won  IS [[67, 0], [72, 8], [76, 16], [79, 24], [76, 38], [79, 46], [84, 54]] :
+VAL tune.lost IS [[67, 0], [66, 14], [65, 28], [64, 42], [60, 62], [55, 70], [48, 78]] :
+VAL tune.end  IS 125 :
 
 BOOL sound, sliding :                -- sliding: the piece is still on its way
 INT began, last.change, long, pitch :
@@ -28,6 +36,7 @@ PROC start.slide ()
     tb.instrument (stop, i.stop)
     tb.instrument (pop, i.plop)
     tb.instrument (bell, i.bell)
+    tb.instrument (horn, i.horn)
     tb.sound.send ()
     sliding := FALSE
     noise := 0
@@ -61,6 +70,7 @@ PROC slide (VAL INT what)
         noise := what
         tb.release (pop)
         tb.release (bell)
+        tb.release (horn)
         IF
           squares > 7
             arrive ()
@@ -139,8 +149,43 @@ PROC slide.on ()
             TRUE
               SKIP
           --}}}
+          --{{{  checkmate: a tune, bell and horn together
           IF
-            (noise /\ (noise.takes \/ noise.check)) = 0
+            (noise /\ noise.mate) = 0
+              SKIP
+            TRUE
+              VAL at IS (time / 312) - 10 :
+              INT note, begin :
+              SEQ
+                note := 0
+                begin := tune.end
+                IF
+                  bells = (SIZE tune.won)
+                    SKIP
+                  (noise /\ noise.lost) = 0
+                    SEQ
+                      note := tune.won[bells][0]
+                      begin := tune.won[bells][1]
+                  TRUE
+                    SEQ
+                      note := tune.lost[bells][0]
+                      begin := tune.lost[bells][1]
+                IF
+                  at < begin
+                    SKIP
+                  note = 0
+                    SEQ
+                      tb.release (bell)
+                      tb.release (horn)
+                      noise := noise /\ (~ noise.mate)
+                  TRUE
+                    SEQ
+                      bells := bells + 1
+                      tb.strike (horn, note, 0)
+                      tb.strike (bell, note - 12, 0)
+          --}}}
+          IF
+            (noise /\ ((noise.takes \/ noise.check) \/ noise.mate)) = 0
               noise := 0
             TRUE
               SKIP
@@ -153,7 +198,7 @@ PROC slide.on.off ()
     sound := tb.card AND (NOT sound)
     sliding := FALSE
     noise := 0
-    SEQ i = felt FOR 5
+    SEQ i = felt FOR 6
       tb.release (i)
     tb.sound.send ()
 :

@@ -42,7 +42,7 @@ VAL k.scale    IS 11 :
 VAL k.window   IS 12 :               -- see PANEL.INC
 VAL k.quit     IS 13 :
 VAL k.slide    IS 14 :               -- sound of a moving piece
-VAL k.turned   IS 15 :               -- 1: black is below, \/ 2: demo
+VAL k.turned   IS 15 :               -- 1: black is below, \/ 2: demo, \/ 4: last move
 VAL k.line     IS 16 :               -- this line of the menu is bright
 --}}}
 --{{{  job: what a worker shall search

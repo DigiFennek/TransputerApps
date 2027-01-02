@@ -1,4 +1,4 @@
-TBLIB 1.6 - common parts of all programs for the TransputerBox
+TBLIB 1.7 - common parts of all programs for the TransputerBox
 
 LIB        the parts, a program takes them with #INCLUDE
 DEMO       a small program for each part, to read and to copy from
@@ -16,6 +16,7 @@ TBLOAD.INC  loads one program into all of them and starts it
 TBSTART.INC find, load and start in one call, says what is wrong
 TBLINK.INC  links of the root while the network is explored
 TBMENU.INC  the whole menu: paints it, knows keys and mouse, tells what has changed
+TBMIDI.INC  plays .MID files with the AdLib card, needs TBSOUND
 TBMOUSE.INC mouse of the PC through iserver, for any size of the picture
 TBPOINT.INC paints a pointer for the mouse
 TBSOUND.INC AdLib card (OPL2) through iserver: instruments, notes and drums
@@ -38,6 +39,7 @@ TBFONT     all letters in their three looks                     TBFONT
 TBMENU     a menu for keys and mouse                            TBMENU TBFONT
 TBESC      ESC for pause, five times for the end                TBESC
 TBSOUND    a song with the AdLib card, then a small piano       TBSOUND TBESC
+TBMIDI     plays TBMIDI.MID or your own file, see below         TBMIDI TBSOUND TBESC
 TBEXIT     a picture and a tone, one call ends both             TBEXIT
 
 TBFIND, TBSTART and TBTILES use the whole box, all others only the root transputer.
@@ -66,6 +68,15 @@ TBFONT: all looks have the same characters: digits, capital letters and + - . : 
 Tiny has 3 x 5 pixels, plain 5 x 7, and large is plain twice as big. TBMENU needs TBFONT.INC
 before it. It takes plain or large letters. VOXEL and FLIGHT have the tiny ones, with
 tb.menu.font. NETMAP and CHESS have letters of their own.
+
+TBMIDI: plays .MID files of type 0 and 1. The demo takes a file of yours:
+    iserver /sb tbmidi.btl song.mid
+Keys 1 to 9, 0 and Q to T turn the channels off and on, cursor up and down change the speed,
+ENTER is the end. The card has six voices at once and five drums (channel 10), the 128 usual
+instruments share 32 sounds. In a program a channel can be silent until something happens: the
+music goes on, tb.midi.mute lets you hear it or not. In CHIPMAN the tune joins in when the game
+starts. A file can bring its own AdLib sounds along, other players skip them. The comment in
+TBMIDI.INC tells how, and which controllers it knows.
 
 ESC is the same in all programs: once opens the menu and makes a pause, again closes it.
 Five times within five seconds ends the program at once. The comment in TBESC.INC shows how.

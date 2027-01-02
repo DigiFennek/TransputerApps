@@ -63,6 +63,11 @@ start the game again, there is nothing to build. The file explains the character
 the level it was made for, so a changed or new level has none and the game says so. The order
 and the names of the levels do not matter.
 
+## Music
+
+`BIN\ABBEY.MID`, channels 1 to 3 are the pad and 4 is the voice. Any other .MID file with this name
+plays as well, without it there are only the noises.
+
 ## Needs
 
 - DOSBox with `machine=svga_s3`: the game uses its screen mode #150 (320 x 200, 256 colours).

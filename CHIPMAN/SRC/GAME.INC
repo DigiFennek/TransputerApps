@@ -66,6 +66,8 @@ PROC game (CHAN OF SP fs, ts,
 
   #INCLUDE "tbexit.inc"
   #INCLUDE "tbsound.inc"
+  VAL tb.midi.size IS 64 * 1024 :            -- CHIPMAN.MID may be so long
+  #INCLUDE "tbmidi.inc"
   #INCLUDE "music.inc"
   #INCLUDE "tbesc.inc"
   #INCLUDE "iserver.inc"

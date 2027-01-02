@@ -65,8 +65,9 @@ PROC need.bank (VAL INT place)
 --}}}
 --{{{  parts of lines, sorted by banks: to change the bank costs as much as many pixels
 VAL banks IS 32 :
-[max.jobs][4]INT parts :             -- place in the bank, y, x, length
-[max.jobs]INT next.part :
+[max.jobs][2]INT parts :             -- place in the bank and length, y and x. 16 bits each, the
+                                     -- first one is the lower half
+[max.jobs]INT16 next.part :
 [banks]INT first.part :              -- of each bank, -1: none
 INT n.parts :
 --}}}
@@ -75,13 +76,9 @@ PROC add.part (VAL INT number, at, y, x, length)
   IF
     n.parts < max.jobs
       SEQ
-        [4]INT part IS parts[n.parts] :
-        SEQ
-          part[0] := at
-          part[1] := y
-          part[2] := x
-          part[3] := length
-        next.part[n.parts] := first.part[number]
+        parts[n.parts][0] := at \/ (length << 16)
+        parts[n.parts][1] := y \/ (x << 16)
+        next.part[n.parts] := INT16 first.part[number]
         first.part[number] := n.parts
         n.parts := n.parts + 1
     TRUE
@@ -101,14 +98,10 @@ PROC send.pixels (VAL INT screen, x, y, length)
       SEQ
         n := n.parts
         n.parts := n + 1
-        next.part[n] := first.part[place >> 16]
+        next.part[n] := INT16 first.part[place >> 16]
         first.part[place >> 16] := n
-        [4]INT part IS parts[n] :
-        SEQ
-          part[0] := at
-          part[1] := y
-          part[2] := x
-          part[3] := length
+        parts[n][0] := at \/ (length << 16)
+        parts[n][1] := y \/ (x << 16)
       --}}}
     length <= room
       SKIP
@@ -136,11 +129,14 @@ PROC flush.pixels ()
                     n.jobs < max.jobs
                       SEQ
                         jobs[n.jobs][0] := j.pixels
-                        [jobs[n.jobs] FROM 1 FOR 4] := parts[p]
+                        jobs[n.jobs][1] := parts[p][0] /\ #FFFF
+                        jobs[n.jobs][2] := parts[p][1] /\ #FFFF
+                        jobs[n.jobs][3] := parts[p][1] >> 16
+                        jobs[n.jobs][4] := parts[p][0] >> 16
                         n.jobs := n.jobs + 1
                     TRUE
                       SKIP
-                  p := next.part[p]
+                  p := INT next.part[p]
           TRUE
             SKIP
     n.parts := 0
@@ -352,13 +348,14 @@ PROC pack (VAL [world.y][world.x]BYTE world)
                 SEQ
                   IF
                     frame.size < (max.frame - 3000)
-                      VAL [4]INT part IS parts[p] :
+                      VAL place IS parts[p][0] :
+                      VAL from IS parts[p][1] :
                       SEQ
-                        block (part[0], [world[part[1]] FROM part[2] FOR part[3]])
+                        block (place /\ #FFFF, [world[from /\ #FFFF] FROM from >> 16 FOR place >> 16])
                         answer.size := answer.size + reply.size[j.pixels]
                     TRUE
                       SKIP                   -- never seen, but then some pixels are missing
-                  p := next.part[p]
+                  p := INT next.part[p]
     n.parts := 0
     --}}}
     SEQ i = 0 FOR n.jobs

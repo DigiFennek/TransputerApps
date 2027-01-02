@@ -6,9 +6,10 @@
 --{{{  colours in fine.palette
 VAL f.white  IS 0 :                  -- 13 tones
 VAL f.black  IS 13 :
-VAL f.wood   IS 26 :                 -- light, dark, last, chosen: 6 tones, 6 in light shadow, 6 in shadow
+VAL f.wood   IS 26 :                 -- light, dark, last move, chosen: 6 tones, 6 in light shadow, 6 in shadow
 VAL f.other  IS 134 :                -- p.cursor and all that follow it
 VAL f.mixed  IS 147 :                -- between ink and paper, for the edges of the letters
+VAL f.groove IS 187 :                -- edge of the line of the last move, like f.wood: light, dark
 --}}}
 --{{{  places
 VAL f.side   IS 56 :                 -- a square
@@ -95,8 +96,347 @@ PROC f.text (VAL INT x, y, colour, paper, VAL []BYTE string)
                         bits := bits >> 2
 :
 --}}}
---{{{  PROC f.square
-PROC f.square (VAL INT n)
+--{{{  the last move: a line of brass in the wood
+-- It begins with a point and ends in a ring around the piece. Point and
+-- ring are lists of pixels, made once. The line has a span for each row of the board
+VAL way.point  IS 6 :                -- radius at the beginning
+VAL way.ring   IS 25 :               -- radius at the end
+VAL way.near   IS 6 :                -- nothing is farther from the middle of the line
+VAL way.most   IS 1100 :             -- pixels in a list
+
+INT way.from, way.to :               -- squares, -1: there is no line
+INT way.x, way.y :                   -- middle of the first square
+INT way.dx, way.dy :                 -- from there to the middle of the other one
+INT way.sum, way.long :              -- length * length, length * 8
+INT way.top, way.end :               -- rows with a span
+[f.board][2]INT way.span :           -- first pixel of a row, and the one after the last
+[64]BOOL way.here :                  -- squares it touches
+[2][way.most]INT way.list :          -- point, ring: place in the picture from the corner of the
+                                     -- square, * 2, + 1: metal, otherwise its dark edge
+[2]INT way.many :
+
+--{{{  PROC f.way.start
+PROC f.way.start ()
+  SEQ
+    way.from := -1
+    way.to := -1
+    way.top := 0
+    way.end := 0
+    SEQ i = 0 FOR 64
+      way.here[i] := FALSE
+    --{{{  point and ring
+    way.many[0] := 0
+    way.many[1] := 0
+    SEQ j = 0 FOR f.side
+      SEQ i = 0 FOR f.side
+        -- in half pixels, from the middle of the pixel to the middle of the square
+        VAL x IS ((2 * i) + 1) - f.side :
+        VAL y IS ((2 * j) + 1) - f.side :
+        VAL far IS (x * x) + (y * y) :
+        INT list, metal :
+        SEQ
+          list := -1
+          metal := 0
+          IF
+            far < (4 * ((way.point + 1) * (way.point + 1)))
+              SEQ
+                list := 0
+                IF
+                  far < (4 * (way.point * way.point))
+                    metal := 1
+                  TRUE
+                    SKIP
+            (far > (4 * ((way.ring - 3) * (way.ring - 3)))) AND (far < (4 * ((way.ring + 1) * (way.ring + 1))))
+              SEQ
+                list := 1
+                IF
+                  (far > (4 * ((way.ring - 2) * (way.ring - 2)))) AND (far < (4 * (way.ring * way.ring)))
+                    metal := 1
+                  TRUE
+                    SKIP
+            TRUE
+              SKIP
+          IF
+            (list < 0) OR (way.many[list /\ 1] = way.most)
+              SKIP
+            TRUE
+              SEQ
+                way.list[list][way.many[list]] := (((j * x.size) + i) * 2) + metal
+                way.many[list] := way.many[list] + 1
+    --}}}
+:
+--}}}
+--{{{  PROC f.way.measure
+PROC f.way.measure (VAL INT from, to)
+  INT x0, x1, reach, bit :
+  SEQ
+    way.x := (f.edge + (f.side / 2)) + ((from /\ 7) * f.side)
+    way.y := (f.edge + (f.side / 2)) + ((from >> 3) * f.side)
+    way.dx := ((to /\ 7) - (from /\ 7)) * f.side
+    way.dy := ((to >> 3) - (from >> 3)) * f.side
+    way.sum := (way.dx * way.dx) + (way.dy * way.dy)
+    --{{{  square root
+    way.long := 0
+    bit := 4096
+    WHILE bit > 0
+      INT try :
+      SEQ
+        try := way.long + bit
+        IF
+          (try * try) <= (way.sum * 64)
+            way.long := try
+          TRUE
+            SKIP
+        bit := bit >> 1
+    --}}}
+    --{{{  spans
+    x0 := way.x
+    x1 := way.x + way.dx
+    IF
+      x0 > x1
+        SEQ
+          x1 := x0
+          x0 := way.x + way.dx
+      TRUE
+        SKIP
+    way.top := way.y - f.edge
+    way.end := way.top + way.dy
+    IF
+      way.dy = 0
+        SEQ
+          way.top := way.top - way.near
+          way.end := way.end + way.near
+          SEQ r = way.top FOR way.end - way.top
+            SEQ
+              way.span[r][0] := x0
+              way.span[r][1] := x1
+      TRUE
+        SEQ
+          IF
+            way.dy < 0
+              SEQ
+                way.end := way.top
+                way.top := way.top + way.dy
+            TRUE
+              SKIP
+          -- how far it reaches to both sides in a row
+          reach := ((way.near * way.long) / (8 * (way.end - way.top))) + 1
+          SEQ r = way.top FOR way.end - way.top
+            INT x, a, b :
+            SEQ
+              x := way.x + ((((r + f.edge) - way.y) * way.dx) / way.dy)
+              a := x - reach
+              b := x + reach
+              IF
+                a < (x0 - way.near)
+                  a := x0 - way.near
+                TRUE
+                  SKIP
+              IF
+                b > (x1 + way.near)
+                  b := x1 + way.near
+                TRUE
+                  SKIP
+              way.span[r][0] := a
+              way.span[r][1] := b
+    --}}}
+    --{{{  squares
+    way.here[from] := TRUE
+    way.here[to] := TRUE
+    SEQ r = way.top FOR way.end - way.top
+      VAL row IS (r / f.side) * 8 :
+      VAL a IS (way.span[r][0] - f.edge) / f.side :
+      VAL b IS ((way.span[r][1] - 1) - f.edge) / f.side :
+      SEQ c = a FOR (b - a) + 1
+        way.here[row + c] := TRUE
+    --}}}
+:
+--}}}
+--{{{  PROC f.way.touch
+PROC f.way.touch ()
+  SEQ r = way.top FOR way.end - way.top
+    touch (way.span[r][0], f.edge + r, way.span[r][1] - way.span[r][0], 1)
+:
+--}}}
+--{{{  PROC f.way.new
+PROC f.way.new (VAL [64]BYTE marks, VAL BOOL covered, [64]BOOL again)
+  -- marks: the new ones. again: these squares have to be painted again
+  INT from, to :
+  SEQ
+    from := -1
+    to := -1
+    SEQ i = 0 FOR 64
+      VAL mark IS INT marks[i] :
+      SEQ
+        again[i] := FALSE
+        IF
+          (mark /\ (k.from \/ k.last)) = 0
+            SKIP
+          (mark /\ k.from) <> 0
+            from := i
+          TRUE
+            to := i
+    IF
+      (from = way.from) AND (to = way.to)
+        SKIP
+      TRUE
+        SEQ
+          again := way.here
+          IF
+            covered
+              SKIP
+            TRUE
+              f.way.touch ()
+          SEQ i = 0 FOR 64
+            way.here[i] := FALSE
+          way.top := 0
+          way.end := 0
+          way.from := from
+          way.to := to
+          IF
+            (from < 0) OR (to < 0)
+              SKIP
+            TRUE
+              SEQ
+                f.way.measure (from, to)
+                SEQ i = 0 FOR 64
+                  again[i] := again[i] OR way.here[i]
+                IF
+                  covered
+                    SKIP
+                  TRUE
+                    f.way.touch ()
+:
+--}}}
+--{{{  PROC f.way.paint
+PROC f.way.paint (VAL INT n, x, y, odd, wood)
+  -- its part in square n at (x, y). wood: what is there now, see f.wood
+  VAL now   IS f.wood + (wood * 18) :
+  VAL brass IS (f.wood + ((2 + odd) * 18)) - now :
+  VAL edge  IS (f.groove + (odd * 18)) - now :
+  INT top, end :
+  SEQ
+    --{{{  point and ring
+    INT list :
+    SEQ
+      list := -1
+      IF
+        n = way.from
+          list := 0
+        n = way.to
+          list := 1
+        TRUE
+          SKIP
+      IF
+        list < 0
+          SKIP
+        TRUE
+          VAL corner IS (y * x.size) + x :
+          SEQ i = 0 FOR way.many[list]
+            VAL pixel IS way.list[list][i] :
+            BYTE on IS picture[corner + (pixel >> 1)] :
+            IF
+              (pixel /\ 1) = 0
+                on := BYTE ((INT on) + edge)
+              TRUE
+                on := BYTE ((INT on) + brass)
+    --}}}
+    --{{{  rows of the line in this square
+    top := y - f.edge
+    end := top + f.side
+    IF
+      top < way.top
+        top := way.top
+      TRUE
+        SKIP
+    IF
+      end > way.end
+        end := way.end
+      TRUE
+        SKIP
+    IF
+      end < top
+        end := top
+      TRUE
+        SKIP
+    --}}}
+    SEQ r = top FOR end - top
+      INT a, b :
+      SEQ
+        a := way.span[r][0]
+        b := way.span[r][1]
+        IF
+          a < x
+            a := x
+          TRUE
+            SKIP
+        IF
+          b > (x + f.side)
+            b := x + f.side
+          TRUE
+            SKIP
+        IF
+          a >= b
+            SKIP
+          TRUE
+            --{{{  from pixel to pixel
+            on IS [picture FROM ((r + f.edge) * x.size) + a FOR b - a] :
+            -- half pixels, from the middle of a pixel to the beginning of the line
+            VAL px IS (2 * (a - way.x)) + 1 :
+            VAL py IS (2 * ((r + f.edge) - way.y)) + 1 :
+            -- along: where on the line, times its length. It begins in the point, ends in the ring
+            VAL first IS (5 * way.long) / 4 :
+            VAL last  IS (2 * way.sum) - (6 * way.long) :
+            -- 1/8192 pixels
+            VAL wide IS 13000 :            -- half of the metal
+            VAL step IS ((2 * 32768) * way.dy) / way.long :
+            INT along, side :
+            SEQ
+              along := (px * way.dx) + (py * way.dy)
+              side := (((px * way.dy) - (py * way.dx)) * 32768) / way.long
+              SEQ i = 0 FOR b - a
+                SEQ
+                  IF
+                    (along < first) OR (along > last)
+                      SKIP
+                    TRUE
+                      INT far :
+                      SEQ
+                        far := side
+                        IF
+                          far < 0
+                            far := -far
+                          TRUE
+                            SKIP
+                        IF
+                          far > (wide + 8192)
+                            SKIP
+                          TRUE
+                            --{{{  metal or edge, but the metal of point and ring stays
+                            INT old :
+                            SEQ
+                              old := INT on[i]
+                              IF
+                                (old >= now) AND (old < (now + 18))
+                                  IF
+                                    far <= wide
+                                      on[i] := BYTE (old + brass)
+                                    TRUE
+                                      on[i] := BYTE (old + edge)
+                                (far <= wide) AND (old >= f.groove)
+                                  on[i] := BYTE (old + (brass - edge))
+                                TRUE
+                                  SKIP
+                            --}}}
+                  along := along + (2 * way.dx)
+                  side := side + step
+            --}}}
+:
+--}}}
+--}}}
+--{{{  PROC f.paint
+PROC f.paint (VAL INT n)
+  -- a square, without touch
   VAL col IS n /\ 7 :
   VAL row IS n >> 3 :
   VAL x IS f.edge + (col * f.side) :
@@ -109,16 +449,18 @@ PROC f.square (VAL INT n)
     IF
       (mark /\ k.chosen) <> 0
         wood := 4 + odd
-      (mark /\ k.last) <> 0
-        wood := 2 + odd
       TRUE
         wood := odd
-    touch (x, y, f.side, f.side)
     --{{{  wood
     SEQ j = 0 FOR f.side
       VAL from IS (((wood << 6) + ((j + (n * 41)) /\ 63)) << 7) + ((n * 23) /\ 63) :
       [picture FROM ((y + j) * x.size) + x FOR f.side] := [f.planks FROM from FOR f.side]
     --}}}
+    IF
+      way.here[n]
+        f.way.paint (n, x, y, odd, wood)
+      TRUE
+        SKIP
     IF
       (code = 0) OR (n = dragged)
         SKIP
@@ -188,6 +530,13 @@ PROC f.square (VAL INT n)
     --}}}
 :
 --}}}
+--{{{  PROC f.square
+PROC f.square (VAL INT n)
+  SEQ
+    touch (f.edge + ((n /\ 7) * f.side), f.edge + ((n >> 3) * f.side), f.side, f.side)
+    f.paint (n)
+:
+--}}}
 --{{{  PROC f.lift
 PROC f.lift (VAL INT code)
   -- the picture of a piece for the pointer, without its shadow
@@ -236,12 +585,12 @@ PROC f.help ()
     f.area (30, 26, 420, 428, p.gold)
     f.area (32, 28, 416, 424, p.panel)
     f.text (54, 38, p.gold, p.panel, "TRANSPUTER CHESS")
-    f.text (54, 324, p.dim, p.panel, "ENTER MAKES THE BOX MOVE NOW")
+    f.text (54, 338, p.dim, p.panel, "ENTER MAKES THE BOX MOVE NOW")
     SEQ i = 0 FOR SIZE help.colour
       SEQ
-        f.area (54, 353 + (i * 22), 72, 16, (p.cell + 1) + i)
-        f.text (142, 353 + (i * 22), p.text, p.panel, help.colour[i])
-    f.text (54, 424, p.dim, p.panel, "MASTER = LOAD IN PERCENT")
+        f.area (54, 360 + (i * 21), 72, 16, (p.cell + 1) + i)
+        f.text (142, 360 + (i * 21), p.text, p.panel, help.colour[i])
+    f.text (54, 428, p.dim, p.panel, "MASTER = LOAD IN PERCENT")
 :
 --}}}
 --{{{  PROC f.question
@@ -253,12 +602,12 @@ PROC f.question (VAL [20]BYTE string)
 :
 --}}}
 --{{{  PROC f.question.line
-PROC f.question.line (VAL INT i, paper)
+PROC f.question.line (VAL INT i, paper, VAL []BYTE string.key, string.what)
   VAL y IS f.y (ask.top + (i * ask.step)) :
   SEQ
     f.area (f.x (ask.left), y, 308, f.y (ask.top + ((i + 1) * ask.step)) - y, paper)
-    f.text (100, y + 7, p.gold, paper, ask.keys[i])
-    f.text (188, y + 7, p.text, paper, ask.what[i])
+    f.text (100, y + 7, p.gold, paper, string.key)
+    f.text (188, y + 7, p.text, paper, string.what)
 :
 --}}}
 --{{{  PROC f.icon

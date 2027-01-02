@@ -20,6 +20,8 @@ PROC zoo.root (CHAN OF SP fs, ts)
   #INCLUDE "tbstart.inc"
   #INCLUDE "tbexit.inc"
   #INCLUDE "tbsound.inc"             -- before TBVESA.INC: both have a tb.pitch, the second one is needed
+  VAL tb.midi.size IS 64 * 1024 :    -- ZOO.MID may be so long
+  #INCLUDE "tbmidi.inc"
   #INCLUDE "tbvga.inc"
   #INCLUDE "tbvesa.inc"
   #INCLUDE "tbmouse.inc"

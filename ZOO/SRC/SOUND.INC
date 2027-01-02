@@ -59,6 +59,7 @@ PROC sound.tick (VAL BOOL night)
   TIMER clock :
   INT now :
   SEQ
+    music.tick (night)
     clock ? now
     IF
       (now MINUS tick.at) > (8 * tick)
@@ -68,7 +69,6 @@ PROC sound.tick (VAL BOOL night)
     WHILE NOT (tick.at AFTER now)
       SEQ
         tick.at := tick.at PLUS tick
-        music.tick (night)
         IF
           sound
             SEQ

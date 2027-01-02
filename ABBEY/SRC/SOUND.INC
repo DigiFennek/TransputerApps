@@ -1,24 +1,14 @@
--- SOUND.INC - music and noises, needs TBSOUND.INC and switch.sound
+-- SOUND.INC - music and noises, needs TBSOUND.INC, TBMIDI.INC and switch.sound
+-- The music is in ABBEY.MID: eight bars in D dorian, my own
 -- The program calls sound.tick with each picture, everything else follows the clock
 
 --{{{  channels and instruments
-VAL pad   IS 0 :                     -- 0, 1, 2: low voices far away
-VAL voice IS 3 :                     -- sings the chant
+-- the music has the channels 0 to 3
 VAL hiss  IS 4 :
 VAL thump IS 5 :
 VAL chime IS 6 :
-VAL i.pad   IS [#21, #24, #41, #24, #00,  #21, #1A, #42, #24, #00,  #04] :
-VAL i.voice IS [#21, #1E, #54, #26, #00,  #61, #14, #53, #26, #00,  #06] :
 VAL i.thump IS [#01, #10, #F6, #F8, #00,  #00, #04, #F5, #F8, #00,  #06] :
 VAL i.chime IS [#07, #22, #F2, #24, #00,  #02, #10, #F2, #24, #00,  #00] :
---}}}
---{{{  music: eight bars in D dorian, my own
-VAL chords IS [[38, 50, 57], [38, 50, 57], [36, 48, 55], [38, 50, 57],
-               [41, 53, 57], [43, 50, 59], [45, 52, 60], [38, 50, 57]] :
-VAL chant  IS [[62, 0, 0, 65, 64, 0, 62, 0], [60, 0, 62, 0, 0, 0, 0, 0],
-               [64, 0, 0, 67, 65, 0, 64, 0], [62, 0, 0, 0, 0, 0, 0, 0],
-               [69, 0, 67, 0, 65, 0, 0, 67], [69, 0, 71, 0, 69, 0, 67, 0],
-               [64, 0, 65, 64, 62, 0, 60, 0], [62, 0, 0, 0, 0, 0, 0, 0]] :
 --}}}
 --{{{  short melodies, 0: end
 VAL m.start IS 0 :
@@ -37,7 +27,7 @@ VAL tunes IS [[62, 69, 74, 0, 0, 0, 0, 0, 0], [58, 52, 0, 0, 0, 0, 0, 0, 0], [62
 --}}}
 --{{{  state
 BOOL sound :
-INT tick.at, frame, step, bar :
+INT tick.at, song :
 INT hiss.level, hiss.pitch, hiss.fall :      -- level: 0 loud .. 63 silence
 INT thump.note :                     -- to be played next, 0: nothing
 INT tune, tune.at, tune.wait :       -- tune -1: none
@@ -66,7 +56,6 @@ PROC play.tune (VAL INT number)
 --{{{  PROC sound.tick
 PROC sound.tick ()
   VAL tick IS 469 :                  -- 30 milliseconds
-  VAL ticks.per.step IS 15 :
   TIMER clock :
   INT now :
   SEQ
@@ -75,8 +64,14 @@ PROC sound.tick ()
         SEQ
           switch.sound := FALSE
           sound := tb.card AND (NOT sound)
-          SEQ i = 0 FOR 7
+          tb.midi.quiet ()
+          SEQ i = hiss FOR 3
             tb.release (i)
+      TRUE
+        SKIP
+    IF
+      sound
+        tb.midi.tick ()
       TRUE
         SKIP
     clock ? now
@@ -91,39 +86,6 @@ PROC sound.tick ()
         IF
           sound
             SEQ
-              --{{{  music
-              IF
-                frame = 0
-                  SEQ
-                    IF
-                      step = 0
-                        SEQ i = 0 FOR 3
-                          tb.strike (pad + i, chords[bar][i], i - 1)
-                      TRUE
-                        SKIP
-                    IF
-                      chant[bar][step] <> 0
-                        tb.strike (voice, chant[bar][step], 0)
-                      (bar = 1) OR ((bar = 3) OR (bar = 7))
-                        IF
-                          step = 4
-                            tb.release (voice)
-                          TRUE
-                            SKIP
-                      TRUE
-                        SKIP
-                    step := step + 1
-                    IF
-                      step = 8
-                        SEQ
-                          step := 0
-                          bar := (bar + 1) \ (SIZE chords)
-                      TRUE
-                        SKIP
-                TRUE
-                  SKIP
-              frame := (frame + 1) \ ticks.per.step
-              --}}}
               --{{{  short melodies
               IF
                 tune < 0
@@ -173,19 +135,17 @@ PROC sound.tick ()
 --{{{  PROC start.sound
 PROC start.sound ()
   TIMER clock :
+  BOOL ok :
   SEQ
     tb.sound.find (sound)
     switch.sound := FALSE
-    SEQ i = 0 FOR 3
-      tb.instrument (pad + i, i.pad)
-    tb.instrument (voice, i.voice)
+    tb.midi.voices (0, 4, FALSE)
+    tb.midi.load ("abbey.mid", song, ok)         -- not there: no music, only noises
+    tb.midi.start (song, TRUE)
     tb.instrument (hiss, tb.hiss)
     tb.instrument (thump, i.thump)
     tb.instrument (chime, i.chime)
     tb.sound.send ()
-    frame := 0
-    step := 0
-    bar := 0
     hiss.level := 63
     hiss.pitch := 1000
     hiss.fall := 8

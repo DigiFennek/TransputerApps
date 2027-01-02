@@ -19,6 +19,8 @@ PROC abbey.root (CHAN OF SP fs, ts)
   #INCLUDE "tbvga.inc"
   #INCLUDE "tbvesa.inc"
   #INCLUDE "tbsound.inc"
+  VAL tb.midi.size IS 64 * 1024 :    -- ABBEY.MID may be so long
+  #INCLUDE "tbmidi.inc"
   #INCLUDE "tbesc.inc"
   #INCLUDE "tbmouse.inc"
   #INCLUDE "tbfont.inc"

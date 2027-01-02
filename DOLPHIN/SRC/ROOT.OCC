@@ -19,6 +19,9 @@ PROC dolphin.root (CHAN OF SP fs, ts)
   #INCLUDE "tbvga.inc"
   #INCLUDE "tbvesa.inc"
   #INCLUDE "tbsound.inc"
+  VAL tb.midi.size IS 9 * 1024 :     -- all DOLPHIN*.MID together may be so long. There is
+                                     -- no more room in 1 MB
+  #INCLUDE "tbmidi.inc"
   #INCLUDE "tbmouse.inc"
   #INCLUDE "tbfont.inc"
   #INCLUDE "tbmenu.inc"

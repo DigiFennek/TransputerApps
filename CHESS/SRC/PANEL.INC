@@ -29,10 +29,11 @@ VAL p.ink    IS 12 :
 --{{{  marks of a square
 VAL k.cursor IS 1 :
 VAL k.chosen IS 2 :
-VAL k.last   IS 4 :
+VAL k.last   IS 4 :                  -- the last move: its target
 VAL k.target IS 8 :
 VAL k.check  IS 16 :
 VAL k.idea   IS 32 :
+VAL k.from   IS 64 :                 -- the last move: where it began
 --}}}
 --{{{  keys, scan codes of the PC keyboard
 VAL key.left  IS #4B :
@@ -46,6 +47,7 @@ VAL key.new   IS #31 :               -- N
 VAL key.undo  IS #16 :               -- U
 VAL key.go    IS #22 :               -- G
 VAL key.turn  IS #14 :               -- T
+VAL key.last  IS #1F :               -- S
 VAL key.level IS #26 :               -- L
 VAL key.demo  IS #20 :               -- D
 VAL key.idea  IS #17 :               -- I
@@ -59,6 +61,8 @@ VAL noise.way   IS #0F :
 VAL noise.takes IS #10 :
 VAL noise.check IS #20 :
 VAL noise.switch IS #40 :            -- no move: sound on or off
+VAL noise.mate  IS #80 :
+VAL noise.lost  IS #100 :            -- with noise.mate: the box has won
 --}}}
 --{{{  mouse
 -- Buttons come to the game like keys: one of these, \/ (y << 9) \/ x
@@ -85,8 +89,8 @@ INT FUNCTION square.at (VAL INT mouse)
 :
 --}}}
 --{{{  lines of the help, 0: nothing happens when it is clicked
-VAL help.key IS [0, 0, key.idea, key.go, key.undo, key.new, key.turn, key.level, key.demo, key.sound,
-                 key.help, key.quit] :
+VAL help.key IS [0, 0, key.idea, key.go, key.undo, key.new, key.turn, key.last, key.level, key.demo,
+                 key.sound, key.help, key.quit] :
 VAL help.left IS 15 :
 VAL help.top  IS 23 :
 VAL help.wide IS 170 :
@@ -112,4 +116,5 @@ VAL help.window IS 1 :
 VAL ask.quit    IS 2 :
 VAL ask.new     IS 3 :
 VAL ask.demo    IS 4 :
+VAL the.end     IS 5 :               -- and above: how the game ended, see end.text in PAINTER.OCC
 --}}}

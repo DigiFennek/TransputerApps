@@ -65,11 +65,14 @@ Needs the occam 2 toolset (IMS D7205), a `make` and the directory `TBLIB` next t
 - **Movement:** only the pixels around the figures that moved are sent to the PC. The
   packets for `iserver` are sent without waiting for the replies.
 
-- **Sound:** an AdLib card (OPL2, port 388) plays the melody of `ADLIB.OCC`, and only its
-  arpeggio while the first temple is built. A register is
+- **Sound:** an AdLib card (OPL2, port 388) plays `BIN\CHIPMAN.MID`, and only its
+  arpeggio while the first temple is built: melody and echo join in when you start. A register is
   only sent when its value changes, at most 10 of them with each picture. The clock
   tells how far the music is, so it keeps its speed when the pictures get slower. Without a
   card the game is silent.
+- **Your own music:** put another `CHIPMAN.MID` into `BIN`, there is nothing to build. Channels 1
+  and 2 (melody and echo) wait until you start to play, then 3 (bass), 4 (arpeggio) and 10 (drums)
+  join them. Four voices at once, the rest of the card is for the noises.
 
 ## Files in SRC
 
@@ -81,7 +84,7 @@ Needs the occam 2 toolset (IMS D7205), a `make` and the directory `TBLIB` next t
 | `GAME.INC`                | the game                                    |
 | `MAZE.INC`                | invents a temple                            |
 | `MENU.INC`                | ESC: menu and pause                         |
-| `MUSIC.INC`               | melody and noises, uses `TBSOUND.INC`       |
+| `MUSIC.INC`               | music and noises, uses `TBMIDI.INC`         |
 | `PAINTER.INC`             | figures and text                            |
 | `PICTURES.INC`            | figures and their colours                   |
 | `ISERVER.INC`             | VGA and keyboard through `iserver`          |
